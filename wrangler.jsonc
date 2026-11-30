@@ -22,14 +22,14 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Később (2–4. ütem): percenkénti időzített futtatás a feladatokhoz és emlékeztetőkhöz.
+  // "triggers": { "crons": ["* * * * *"] },
   "vars": {
     "APP_URL": "https://www.katering.mtb.group",
     // MTB-s Entra tenant (ugyanaz, mint az MTB One-nál)
     "ENTRA_TENANT_ID": "9fab2fd7-b2b2-4559-b7bc-4e0c1469e188",
     // A Katering saját alkalmazásregisztrációjának azonosítója (nem titok)
-    "ENTRA_CLIENT_ID": "",
-    // Vesszővel elválasztott e-mail címek, akik első belépéskor admin szerepet kapnak
-    "BOOTSTRAP_ADMIN_EMAILS": ""
+    "ENTRA_CLIENT_ID": ""
   }
   // Titkok (NEM ide!): `wrangler secret put ENTRA_CLIENT_SECRET`
 }

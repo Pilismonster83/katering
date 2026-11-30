@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import type { AppEnv, User } from "../types";
+import type { AppEnv, UserRow } from "../types";
 import { finishFlow, startFlow, type EntraFlowState } from "../auth/entra";
 import { verifyPassword } from "../auth/password";
 import { createSession, destroySession } from "../auth/session";
-import { audit } from "../audit";
+import { logChange } from "../changelog";
 
 const FLOW_COOKIE_SECURE = "__Host-katering_oidc";
 const FLOW_COOKIE_DEV = "katering_oidc";
@@ -69,33 +69,14 @@ authRoutes.get("/callback", async (c) => {
 
   const db = c.env.DB;
   // 1) Már összekötött fiók oid alapján; 2) előre felvett felhasználó e-mail alapján.
-  let user =
-    (await db.prepare("SELECT * FROM users WHERE entra_oid = ?").bind(identity.oid).first<User>()) ??
+  const user =
+    (await db.prepare("SELECT * FROM users WHERE entra_oid = ?").bind(identity.oid).first<UserRow>()) ??
     (await db
       .prepare("SELECT * FROM users WHERE auth_method = 'm365' AND email = ? AND entra_oid IS NULL")
       .bind(identity.email)
-      .first<User>());
+      .first<UserRow>());
 
-  // 3) Rendszerindítás: a BOOTSTRAP_ADMIN_EMAILS listában szereplők első belépéskor admint kapnak.
-  if (!user) {
-    const bootstrap = (c.env.BOOTSTRAP_ADMIN_EMAILS || "")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    if (bootstrap.includes(identity.email)) {
-      const id = crypto.randomUUID();
-      await db
-        .prepare(
-          "INSERT INTO users (id, display_name, auth_method, email, entra_oid, role) VALUES (?, ?, 'm365', ?, ?, 'admin')",
-        )
-        .bind(id, identity.name, identity.email, identity.oid)
-        .run();
-      user = await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<User>();
-      await audit(c.env, id, "user.bootstrap_admin", "user", id, { email: identity.email });
-    }
-  }
-
-  if (!user) return fail(`A(z) ${identity.email} fióknak nincs hozzáférése. Kérj hozzáférést az üzletvezetőtől.`);
+  if (!user) return fail(`A(z) ${identity.email} fióknak nincs hozzáférése a Kateringhez. Kérj hozzáférést az ügyvezetőtől.`);
   if (!user.active) return fail("A fiókod le van tiltva.");
 
   if (!user.entra_oid) {
@@ -106,7 +87,7 @@ authRoutes.get("/callback", async (c) => {
   }
 
   await createSession(c, user.id);
-  await audit(c.env, user.id, "auth.login", "user", user.id, { method: "m365" });
+  await logChange(c.env, { userId: user.id, action: "login", entity: "user", entityId: user.id, newValue: "m365" });
   return c.redirect(safeReturnTo(flow.returnTo), 302);
 });
 
@@ -131,7 +112,7 @@ authRoutes.post("/login/password", async (c) => {
   const user = await db
     .prepare("SELECT * FROM users WHERE auth_method = 'password' AND username = ?")
     .bind(username)
-    .first<User>();
+    .first<UserRow>();
 
   const ok = user?.password_hash ? await verifyPassword(password, user.password_hash) : false;
   if (!user || !ok || !user.active) {
@@ -141,7 +122,7 @@ authRoutes.post("/login/password", async (c) => {
 
   await db.prepare("DELETE FROM login_failures WHERE username = ?").bind(username).run();
   await createSession(c, user.id);
-  await audit(c.env, user.id, "auth.login", "user", user.id, { method: "password" });
+  await logChange(c.env, { userId: user.id, action: "login", entity: "user", entityId: user.id, newValue: "password" });
   return c.json({ ok: true, mustChangePassword: !!user.must_change_password });
 });
 

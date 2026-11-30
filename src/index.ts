@@ -2,7 +2,13 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv } from "./types";
 import { authRoutes } from "./routes/auth";
-import { api } from "./routes/api";
+import { requireActor } from "./context";
+import { me } from "./routes/me";
+import { shift } from "./routes/shift";
+import { fridge } from "./routes/fridge";
+import { deviations } from "./routes/deviations";
+import { admin } from "./routes/admin";
+import { reports } from "./routes/reports";
 
 const app = new Hono<AppEnv>();
 
@@ -21,11 +27,10 @@ app.use(
   }),
 );
 
-// CSRF-védelem: módosító kérés csak a saját felületünkről jöhet.
+// CSRF-védelem: módosító kérés csak a saját felületünkről jöhet (same-origin).
 app.use("*", async (c, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("origin");
-    // Same-origin ellenőrzés: a böngésző által küldött Origin egyezzen a kérés saját címével.
     if (!origin || origin !== new URL(c.req.url).origin) {
       return c.json({ error: "Érvénytelen kérés (origin)." }, 403);
     }
@@ -33,10 +38,24 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-app.route("/auth", authRoutes);
-app.route("/api", api);
+// A válaszokat a böngésző ne tárolja (személyes és naplóadatok).
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
 
-app.get("/api/*", (c) => c.json({ error: "Nincs ilyen végpont." }, 404));
+app.route("/auth", authRoutes);
+
+const api = new Hono<AppEnv>();
+api.use("*", requireActor);
+api.route("/", me);
+api.route("/shift", shift);
+api.route("/fridge", fridge);
+api.route("/deviations", deviations);
+api.route("/admin", admin);
+api.route("/reports", reports);
+api.all("*", (c) => c.json({ error: "Nincs ilyen végpont." }, 404));
+app.route("/api", api);
 
 app.onError((err, c) => {
   console.error(err);
