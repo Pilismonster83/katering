@@ -14,6 +14,7 @@ import { renderEventList, renderEvent } from "./events.js";
 import { renderHandover } from "./handover.js";
 import { renderAuthority, renderInspectionForm, renderInspection, renderInspectionList, renderDoc, myDocsBox } from "./authority.js";
 import { renderReview, renderTraining, myTrainingsBox } from "./leader.js";
+import { renderAvailability, renderSwaps } from "./planning.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -76,7 +77,7 @@ const icon = (k) => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill
 const initials = (n) => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 
 /** Egységváltás: a választás sütiben marad (a képek és az értesítések is ehhez az egységhez tartoznak). */
-function setUnit(id) {
+export function setUnit(id) {
   document.cookie = `katering_unit=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
 }
 
@@ -261,6 +262,8 @@ export async function render() {
   if (route.startsWith("#/m/jelentes/")) return renderIncidentMobile(route.split("/").pop());
   if (route.startsWith("#/m/selejt/uj") || route.startsWith("#/m/selejt/szerkeszt/")) return renderScrapForm(route);
   if (route.startsWith("#/m/selejt/")) return renderScrapView(route.split("/").pop());
+  if (route === "#/m/beosztas/elerhetoseg") return renderAvailability();
+  if (route.startsWith("#/m/beosztas/csere")) return renderSwaps(route);
   if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
   if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });
   if (route === "#/m/ertesitesek") return renderNotifications();

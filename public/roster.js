@@ -54,6 +54,10 @@ export async function renderRosterMobile(route) {
           : `<p class="muted">A következő két hétben nem vagy beosztva (vagy a beosztás még nincs közzétéve).</p>`
       }
     </section>
+    <section class="card pl-links">
+      <a class="button" href="#/m/beosztas/csere">🔁 Műszak átadása, csere</a>
+      <a class="button" href="#/m/beosztas/elerhetoseg">🗓️ Mikor nem érek rá, szabadság</a>
+    </section>
     <section class="card">
       <div class="row-between week-nav">
         <a class="button auto" href="#/m/beosztas?het=${w.prev}" aria-label="Előző hét">←</a>
@@ -151,7 +155,7 @@ export async function pageRoster(main, route) {
     <table class="roster"><thead><tr><th>Nap</th>${ROLES.map((r) => `<th>${ROLE[r]}</th>`).join("")}</tr></thead><tbody>
       ${w.days
         .map(
-          (d) => `<tr class="${d.closed ? "closed" : ""}"><th class="day"><b>${d.weekday}</b><br><span class="muted small">${md(d.day)}${d.closed ? " · zárva" : ""}</span></th>
+          (d) => `<tr class="${d.closed ? "closed" : ""}"><th class="day"><b>${d.weekday}</b><br><span class="muted small">${md(d.day)}${d.closed ? " · zárva" : ""}</span>${(w.away?.[d.day] || []).map((x) => `<br><span class="away small" title="${esc(x.text)}">⛔ ${esc(x.name)}: ${esc(x.text)}</span>`).join("")}</th>
           ${ROLES.map(
             (r) => `<td>${w.slots
               .filter((s) => s.day === d.day && s.role === r)

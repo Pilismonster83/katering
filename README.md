@@ -126,6 +126,15 @@ A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van 
 - A reakcióidő-kimutatás Ákos döntése szerint kimarad.
 - Migráció: `0016_vezetoi_eszkozok.sql` (csak új táblák).
 
+## Elérhetőség, csere, további egységek (11. ütem)
+
+A szenzoros hőmérséklet-fogadás Ákos döntése szerint egyelőre kimarad.
+
+- **Elérhetőség és szabadság** (telefon: Beosztás → „Mikor nem érek rá, szabadság”, `#/m/beosztas/elerhetoseg`): egy napra vagy hetente ismétlődve, egész nap vagy időablakban. A szabadságkérésről a vezető dönt (Backoffice → Szabadság és csere). A beosztás szerkesztőjében a nap mellett látszik, ki nem ér rá, és az Ellenőrzés figyelmeztet, ha mégis be van osztva.
+- **Cserekérés** (`#/m/beosztas/csere`): a saját, közzétett műszak átadása bárkinek (akinek megvan a szerepe) vagy egy kollégának, illetve csere egy kolléga műszakjára. A kolléga elfogadja, a vezető jóváhagyja; jóváhagyáskor a beosztás és a közzétett pillanatkép is módosul (a két érintettnek nem kell újra nyugtáznia). Elutasításnál indoklás kötelező. Múltbeli műszakra a kérés lejár.
+- **További egységek** (Backoffice → Egységek, csak szuperadmin): új egység a törzsadatok átmásolásával (listák, beállítások, tudástár tervezetként, hatósági listák, rendezvény-sablonok, kérésre étlap). A berendezéseket és a dolgozók szerepeit az új egységben kell beállítani; meglévő dolgozó a Jogosultságok lapon adható hozzá. Egységváltás a fejlécben.
+- Migráció: `0017_elerhetoseg_csere.sql` (csak új táblák).
+
 ## Helyi fejlesztés
 
 ```bash

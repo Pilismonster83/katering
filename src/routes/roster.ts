@@ -4,7 +4,8 @@ import type { Actor, AppEnv, Env, WorkRole } from "../types";
 import { WORK_ROLES, isAdmin, isLeader } from "../types";
 import { readJson } from "../context";
 import { changeStmt } from "../changelog";
-import { addDays, localParts } from "../time";
+import { addDays, localParts, weekdayOf } from "../time";
+import { availabilityWarnings, type AvailRow, type LeaveRow } from "../availability";
 import { dayOverridesFor, openingHours } from "../status";
 import { startOffsets } from "../lists";
 import { members, notify } from "../notify";
@@ -80,7 +81,26 @@ roster.get("/week", async (c) => {
 
   const slots = await slotsBetween(c.env, a.unit.id, ws, days[6]);
   const context = await slotsBetween(c.env, a.unit.id, addDays(ws, -1), addDays(ws, 7));
-  const warnings = checkWeek(slots, context, a.unit.timezone, people);
+  const [av, lv] = await Promise.all([
+    c.env.DB.prepare("SELECT * FROM availability WHERE unit_id = ? AND active = 1 AND (day IS NULL OR day BETWEEN ? AND ?)").bind(a.unit.id, ws, days[6]).all<AvailRow>(),
+    c.env.DB.prepare("SELECT * FROM leave_requests WHERE unit_id = ? AND status IN ('kert', 'jovahagyva') AND from_day <= ? AND to_day >= ?").bind(a.unit.id, days[6], ws).all<LeaveRow>(),
+  ]);
+  const warnings = [
+    ...checkWeek(slots, context, a.unit.timezone, people),
+    ...availabilityWarnings(slots, av.results, lv.results, (id) => people.get(id)?.name ?? "?"),
+  ];
+  // Naponként, ki nem ér rá (a szerkesztéshez): elérhetőség és szabadság.
+  const away = Object.fromEntries(
+    days.map((d) => [
+      d,
+      [
+        ...lv.results.filter((l) => l.from_day <= d && d <= l.to_day && people.has(l.user_id)).map((l) => ({ userId: l.user_id, name: people.get(l.user_id)!.name, text: l.status === "jovahagyva" ? "szabadság" : "szabadságot kért" })),
+        ...av.results
+          .filter((x) => people.has(x.user_id) && (x.day ? x.day === d : x.weekday === weekdayOf(d)))
+          .map((x) => ({ userId: x.user_id, name: people.get(x.user_id)!.name, text: x.from_time ? `nem ér rá ${x.from_time}–${x.to_time}` : "nem ér rá" })),
+      ],
+    ]),
+  );
   const removed = snap ? snap.filter((s) => !slots.some((x) => x.id === s.id)).map((s) => ({ ...s, userName: name(s.userId) })) : [];
   const acks = (
     await c.env.DB.prepare("SELECT user_id, changed_version, acked_version, acked_at FROM roster_week_users WHERE unit_id = ? AND week_start = ?")
@@ -95,6 +115,7 @@ roster.get("/week", async (c) => {
     slots: slots.map((s, i) => ({ ...toSnap(s), userName: name(s.user_id), change: changes[i], hours: slotHours(s, a.unit.timezone) })),
     removed,
     warnings,
+    away,
     acks,
     people: [...people].map(([id, p]) => ({ id, name: p.name, workRoles: p.workRoles })).filter((p) => p.workRoles.length),
   });

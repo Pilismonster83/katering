@@ -69,7 +69,7 @@ export function defaultTimes(
 }
 
 export interface Warning {
-  kind: "ures" | "dupla" | "piheno" | "szerep";
+  kind: "ures" | "dupla" | "piheno" | "szerep" | "elerhetoseg" | "szabadsag";
   day: string;
   slotIds: string[];
   text: string;
