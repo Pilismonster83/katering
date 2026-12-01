@@ -10,6 +10,7 @@ import { pageCash } from "./cash.js";
 import { pageKnowledgeAdmin, pageDishesAdmin } from "./knowledge.js";
 import { renderEventList, pageTemplates } from "./events.js";
 import { pageDocs, pageAuthorities } from "./authority.js";
+import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -27,6 +28,9 @@ const PAGES = [
   ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
   ["#/bo/tudastar", "Tudástár", "admin"],
   ["#/bo/etelek", "Ételek, allergének", "admin"],
+  ["#/bo/atnezesek", "Műszak végi átnézések", "admin"],
+  ["#/bo/havi", "Havi belső ellenőrzés", "admin"],
+  ["#/bo/oktatas", "Oktatás", "admin"],
   ["#/bo/hatosagok", "Hatósági ellenőrzések", "admin"],
   ["#/bo/iratok", "Céges iratok", "docs"],
   ["#/bo/dolgozoi-iratok", "Dolgozói iratok", "empdocs"],
@@ -94,6 +98,9 @@ export async function renderBackoffice(route) {
     "#/bo/beosztas/honap": (m) => pageRosterMonth(m, route),
     "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
     "#/bo/uzenetek": pageMessages,
+    "#/bo/atnezesek": pageReviews,
+    "#/bo/havi": (m) => pageMonthly(m, route),
+    "#/bo/oktatas": (m) => pageTrainings(m, route),
     "#/bo/hatosagok": (m) => pageAuthorities(m, route),
     "#/bo/iratok": (m) => pageDocs(m, route, "ceges"),
     "#/bo/dolgozoi-iratok": (m) => (me.docs?.employee ? pageDocs(m, route, "dolgozoi") : (m.innerHTML = `<p class="muted">A dolgozói iratokat csak az ügyvezető és a könyvelő-bérszámfejtő látja.</p>`)),

@@ -118,6 +118,14 @@ A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van 
 - Időzített: reggel 8 után lejáró iratok (beállított nap, 7 nap, lejárat napja) és hatósági határidők (3 nappal előtte, aznap, lejárt).
 - Backoffice: Hatósági ellenőrzések (lista, hatóságok és tételeik szerkesztése), Céges iratok, Dolgozói iratok.
 
+## Vezetői eszközök (10. ütem)
+
+- **Műszak végi átnézés** (`#/atnezes`): a műszakfelelős a saját területét (pult/konyha), az admin mindkettőt nézi át: kész és elmaradt feladatok, a nap eltérései, HACCP-bejegyzések, műszakok. Ha maradt el feladat, megjegyzés kötelező. Területenként naponta egyszer; zárás előtt fél órától emlékeztető a műszakban lévő műszakfelelősnek (ha nincs, az adminnak). Visszanézés: Backoffice → Műszak végi átnézések.
+- **Havi belső ellenőrzés** (Backoffice → Havi belső ellenőrzés): az eljárásrend 26.6 pontjának 16 kérdése, piszkozat és lezárás. Lezáráskor minden eltérésből eltérésnapló-bejegyzés lesz. A hónap 25-étől emlékeztető az adminoknak, amíg nincs lezárva.
+- **Oktatás** (Backoffice → Oktatás): alkalmak (belépő, allergén, sushi, éves ismétlő, rendkívüli) résztvevőkkel; a résztvevő értesítést kap, és a telefonján fogadja el az M13 megismerési nyilatkozatot (a szöveg változata tárolódik). Dolgozónkénti hiánylista: belépő és allergén mindenkinek, sushi a sushi-joggal rendelkezőknek, éves ismétlő 365 naponként.
+- A reakcióidő-kimutatás Ákos döntése szerint kimarad.
+- Migráció: `0016_vezetoi_eszkozok.sql` (csak új táblák).
+
 ## Helyi fejlesztés
 
 ```bash

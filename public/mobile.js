@@ -10,6 +10,7 @@ import { cashCard, bindCashCard } from "./cash.js";
 import { pendingAckCard, whatIfButton, openWhatIf } from "./knowledge.js";
 import { eventsCard } from "./events.js";
 import { authorityCard } from "./authority.js";
+import { leaderCard } from "./leader.js";
 import { handoverForm, pendingHandoverCard, bindPendingHandover } from "./handover.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
@@ -19,9 +20,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks, revStatus, myTrain;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks, revStatus, myTrain] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -35,6 +36,8 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/events/mine").catch(() => null),
       api("/api/handover/pending").catch(() => null),
       api("/api/authority/tasks/open").catch(() => null),
+      api("/api/leader/review/status").catch(() => null),
+      api("/api/leader/trainings/mine").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -119,6 +122,7 @@ export async function renderToday({ openEq = null } = {}) {
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
     ${cashCard(cashToday)}
+    ${leaderCard(revStatus, myTrain)}
     ${
       today.openDeviations
         ? `<a class="card alert" href="#/m/elteresek"><b>${today.openDeviations} nyitott eltérés</b><span class="muted"> – megnézem</span></a>`
