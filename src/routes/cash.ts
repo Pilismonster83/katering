@@ -44,8 +44,8 @@ const json = <T>(s: string | null, fb: T): T => {
   }
 };
 
-/** Rögzítheti: akinél a Kasszazárás jog be van kapcsolva (és a szuperadmin). */
-export const canRecord = (a: Actor) => a.isSuperadmin || a.perms.includes("kassza");
+/** Rögzítheti: minden pultos (a műszak zárásához kell), akinél a Kasszazárás jog be van kapcsolva, és a szuperadmin. */
+export const canRecord = (a: Actor) => a.isSuperadmin || a.perms.includes("kassza") || a.workRoles.includes("pultos");
 /** Mindet láthatja: szuperadmin, könyvelő-bérszámfejtő, vagy külön joggal. */
 export const canSeeAll = (a: Actor) => a.isSuperadmin || a.leaderRole === "konyvelo" || a.perms.includes("kassza_megtekintes");
 export const canSee = (a: Actor, r: Pick<CashRow, "created_by" | "cashier_id">) => canSeeAll(a) || r.created_by === a.user.id || r.cashier_id === a.user.id;
@@ -299,9 +299,31 @@ cash.get("/:id", async (c) => {
        FROM change_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.entity = 'cash_closing' AND l.entity_id = ? ORDER BY l.at, l.id`,
     )
       .bind(r.id)
+      .all<{ field: string | null; old_value: string | null; new_value: string | null }>()
+  ).results;
+  // A pultos mezőben azonosító áll: névre cseréljük.
+  if (log.some((l) => l.field === "Pultos")) {
+    const nm = new Map(
+      (await c.env.DB.prepare("SELECT u.id, u.display_name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.unit_id = ?").bind(a.unit.id).all<{ id: string; display_name: string }>()).results.map((u) => [u.id, u.display_name]),
+    );
+    for (const l of log)
+      if (l.field === "Pultos") {
+        l.old_value = (l.old_value && nm.get(l.old_value)) || l.old_value;
+        l.new_value = (l.new_value && nm.get(l.new_value)) || l.new_value;
+      }
+  }
+  // A nap kasszaátadásai pultosról pultosra (ki, mikor, mennyit számolt a fiókban).
+  const handovers = (
+    await c.env.DB.prepare(
+      `SELECT h.id, h.status, h.created_at, h.counted, h.accepted_at, h.accept_counted, h.note, h.accept_note,
+              fu.display_name AS from_name, tu.display_name AS to_name, au.display_name AS accepted_name
+       FROM shift_handovers h LEFT JOIN users fu ON fu.id = h.from_user_id LEFT JOIN users tu ON tu.id = h.to_user_id LEFT JOIN users au ON au.id = h.accepted_by
+       WHERE h.cash_closing_id = ? AND h.status != 'visszavont' ORDER BY h.created_at`,
+    )
+      .bind(r.id)
       .all()
   ).results;
-  return c.json({ ...dto(r, float, a), attachments: files[r.id] ?? [], log });
+  return c.json({ ...dto(r, float, a), attachments: files[r.id] ?? [], log, handovers });
 });
 
 interface SaveBody {

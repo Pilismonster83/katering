@@ -14,18 +14,24 @@ const peopleOpts = (m, sel, empty = "—") => `<option value="">${empty}</option
 
 // ---------------- Mai teendőim kártya ----------------
 
+/** Külön kártya a Mai teendőim képernyőn: a rendezvény és a kitelepülés két külön belépővel, alatta a rám eső teendők. */
 export function eventsCard(mine) {
-  if (!mine?.items?.length) return "";
+  const items = mine?.items || [];
   return `<section class="card" id="evcard">
-    <div class="row-between"><h2>Rendezvény-teendőim</h2><a href="#/rendezvenyek" class="small">Rendezvények →</a></div>
-    <div class="hc-list">${mine.items
-      .slice(0, 6)
-      .map(
-        (i) => `<a class="hc-row ${i.late ? "over" : ""}" href="#/rendezveny/${i.eventId}"><span class="grow"><b>${esc(i.text)}</b><br>
+    <h2>Rendezvények és kitelepülések</h2>
+    <div class="ev-entry"><a class="button" href="#/rendezvenyek?fajta=rendezveny">Rendezvények</a><a class="button" href="#/rendezvenyek?fajta=kitelepules">Kitelepülések</a></div>
+    ${
+      items.length
+        ? `<p class="muted small">Rám eső teendők:</p><div class="hc-list">${items
+            .slice(0, 6)
+            .map(
+              (i) => `<a class="hc-row ${i.late ? "over" : ""}" href="#/rendezveny/${i.eventId}"><span class="grow"><b>${esc(i.text)}</b><br>
           <span class="muted small">${esc(i.eventName)} · ${esc(dayLabel(i.eventDay))}${i.dueDay ? ` · határidő: ${i.late ? `<span class="error">${esc(i.dueDay)}</span>` : esc(i.dueDay)}` : ""}</span></span><span class="muted">›</span></a>`,
-      )
-      .join("")}</div>
-    ${mine.items.length > 6 ? `<p class="muted small">és még ${mine.items.length - 6} tétel</p>` : ""}
+            )
+            .join("")}</div>
+    ${items.length > 6 ? `<p class="muted small">és még ${items.length - 6} tétel</p>` : ""}`
+        : `<p class="muted small">Most nincs rád eső rendezvény-teendő.</p>`
+    }
   </section>`;
 }
 
@@ -33,17 +39,27 @@ export function eventsCard(mine) {
 
 /** #/rendezvenyek[?regi=1] – a backoffice is ezt mutatja a saját keretében. */
 export async function renderEventList(route, target = $app) {
-  const past = (route || "").includes("regi=1");
+  const qs = new URLSearchParams((route || "").split("?")[1] || "");
+  const past = qs.get("regi") === "1";
+  const kind = ["rendezveny", "kitelepules"].includes(qs.get("fajta")) ? qs.get("fajta") : "";
   target.innerHTML = `<p class="muted">Betöltés…</p>`;
   const [m, r] = await Promise.all([meta(true), api(`/api/events${past ? "?past=1" : ""}`)]);
   const base = target === $app ? "#/rendezvenyek" : "#/bo/rendezvenyek";
+  const link = (o) => {
+    const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v));
+    return p.toString() ? `${base}?${p}` : base;
+  };
+  const items = kind ? r.items.filter((e) => e.kind === kind) : r.items;
   target.innerHTML = `
-    <div class="row-between"><h1 class="page-title">Rendezvények</h1>${m.canManage ? `<button class="primary auto" id="new">Új rendezvény vagy kitelepülés</button>` : ""}</div>
+    <div class="row-between"><h1 class="page-title">${kind === "kitelepules" ? "Kitelepülések" : kind === "rendezveny" ? "Rendezvények" : "Rendezvények és kitelepülések"}</h1>${m.canManage ? `<button class="primary auto" id="new">${kind === "kitelepules" ? "Új kitelepülés" : kind === "rendezveny" ? "Új rendezvény" : "Új rendezvény vagy kitelepülés"}</button>` : ""}</div>
     <div id="newbox"></div>
-    <nav class="tabs"><a href="${base}" class="${past ? "" : "active"}">Közelgő</a><a href="${base}?regi=1" class="${past ? "active" : ""}">Összes</a></nav>
+    <nav class="tabs">${[["", "Mind"], ["rendezveny", "Rendezvények"], ["kitelepules", "Kitelepülések"]]
+      .map(([k, t]) => `<a href="${link({ fajta: k, regi: past ? "1" : "" })}" class="${kind === k ? "active" : ""}">${t}</a>`)
+      .join("")}</nav>
+    <nav class="tabs sub"><a href="${link({ fajta: kind, regi: "" })}" class="${past ? "" : "active"}">Közelgő</a><a href="${link({ fajta: kind, regi: "1" })}" class="${past ? "active" : ""}">Összes</a></nav>
     ${
-      r.items.length
-        ? `<div class="hc-list">${r.items
+      items.length
+        ? `<div class="hc-list">${items
             .map(
               (e) => `<a class="hc-row ${e.progress.late ? "over" : ""}" href="#/rendezveny/${e.id}">
                 <span class="ev-date"><b>${esc(e.day.slice(8))}</b><span>${esc(new Date(e.day + "T12:00:00").toLocaleDateString("hu-HU", { month: "short" }))}</span></span>
@@ -53,14 +69,14 @@ export async function renderEventList(route, target = $app) {
                 <span class="pill ${STATUS[e.status][1]}">${STATUS[e.status][0]}</span></a>`,
             )
             .join("")}</div>`
-        : `<p class="muted">${past ? "Még nincs rendezvény." : "Nincs közelgő rendezvény."}${m.canManage ? " Az „Új rendezvény” gombbal veheted fel." : ""}</p>`
+        : `<p class="muted">${past ? "Még nincs ilyen." : "Nincs közelgő."}${m.canManage ? " Az „Új” gombbal veheted fel." : ""}</p>`
     }`;
   const nb = target.querySelector("#new");
-  if (nb) nb.onclick = () => newForm(target.querySelector("#newbox"), m);
+  if (nb) nb.onclick = () => newForm(target.querySelector("#newbox"), m, kind ? { defaultKind: kind } : {});
 }
 
 function newForm(box, m, preset = {}) {
-  const kind = preset.kind || "rendezveny";
+  const kind = preset.kind || preset.defaultKind || "rendezveny";
   box.innerHTML = `
     <form id="nf" class="card bo-form">
       <h2>${preset.parentId ? "Kitelepülési lista a rendezvényhez" : "Új rendezvény vagy kitelepülés"}</h2>
