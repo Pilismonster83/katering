@@ -34,7 +34,7 @@ export function cleanName(raw: string | undefined): string | null {
 export interface AttachmentRow {
   id: string;
   unit_id: string;
-  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | null;
+  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | "termek" | null;
   owner_id: string | null;
   r2_key: string;
   content_type: string;
@@ -95,6 +95,8 @@ async function canSeeAttachment(env: Env, a: Actor, f: AttachmentRow): Promise<b
   if (f.owner_type === "haccp") return true;
   // Kasszazárás bizonylatai: aki a zárást láthatja.
   if (f.owner_type === "kassza") return cashAttachmentVisible(env, a, f.owner_id!);
+  // Termékkártya fényképe: az egység minden tagja láthatja.
+  if (f.owner_type === "termek") return true;
   return false;
 }
 

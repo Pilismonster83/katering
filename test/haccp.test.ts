@@ -65,6 +65,12 @@ describe("HACCP-naplók", () => {
     expect(evaluateLog("homero", { mert_c: -1.4 }, at, ctx).status).toBe("elteres");
     expect(evaluateLog("aruatvetel", { jelleg: "hutott", mert_c: 6, megfelelt: "igen" }, at, ctx).status).toBe("elteres");
     expect(evaluateLog("aruatvetel", { jelleg: "szaraz", megfelelt: "igen" }, at, ctx).status).toBe("megfelelo");
+    // 11. fejezet: friss hús +7, baromfi +4, darált hús és friss hal +2, fagyasztott −15 °C.
+    expect(evaluateLog("aruatvetel", { jelleg: "friss_hus", mert_c: 6.5, megfelelt: "igen" }, at, ctx).status).toBe("megfelelo");
+    expect(evaluateLog("aruatvetel", { jelleg: "baromfi", mert_c: 4.5, megfelelt: "igen" }, at, ctx).status).toBe("elteres");
+    expect(evaluateLog("aruatvetel", { jelleg: "daralt_hal", mert_c: 2.4, megfelelt: "igen" }, at, ctx).problems[0]).toContain("legfeljebb 2 °C");
+    expect(evaluateLog("aruatvetel", { jelleg: "fagyasztott", mert_c: -16, megfelelt: "igen" }, at, ctx).status).toBe("megfelelo");
+    expect(evaluateLog("aruatvetel", { jelleg: "fagyasztott", mert_c: -12, megfelelt: "igen" }, at, ctx).status).toBe("elteres");
     expect(thermometerDue(null, at).due).toBe(true);
     expect(thermometerDue(new Date(at.getTime() - 10 * 24 * H).toISOString(), at)).toEqual({ due: false, days: 10 });
   });

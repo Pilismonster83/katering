@@ -86,6 +86,14 @@ mezőnként a változásnaplóba kerül; lezárás után csak indoklással javí
 a saját, a szuperadmin és a könyvelő mindet, másnak a „Kasszazárások megtekintése” joggal. Excel: `/api/cash/export.xlsx`.
 A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van fenntartva.
 
+## Tudástár (7. ütem)
+
+- **Szabálykártyák:** a HACCP-eljárásrend III. része és „a hat szám”, kereshetően; a CCP-teendők külön kártyákon.
+- **„Mi a teendő, ha…”** gomb minden HACCP-naplónál és a hűtőmérésnél: az adott naplóhoz rendelt kártyák, az eltérés-kártyák elöl.
+- **Helyzetkártyák:** teendők, mit ne tegyél, hívható számok, egy gombbal értesítés a vezetőnek (admin + eltérés-riasztás címzettje), előre kitöltött jelentés. A dolgozó csak a vezetőség által jóváhagyott kártyát látja; szövegmódosítás után a kártya újra jóváhagyásra vár.
+- **Allergénmátrix (M3) és készítési mód (M2):** ételenként; „a vendég nem ehet” szűrő; az ellenőrizetlen tételeknél „kérdezd a konyhát”. Szerkeszteni csak a backoffice **Ételek, allergének** lapján lehet.
+- **Termékkártya:** leírás, eredet, ízvilág, kínálás, vendégkérdések, fénykép, „új a kínálatban”, nyugtázás kérése (változatonként). Különleges ital: a Beállításokban megadott árküszöb fölött automatikusan, tételenként kézzel felülírható.
+
 ## Helyi fejlesztés
 
 ```bash
