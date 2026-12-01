@@ -7,12 +7,13 @@ import { computeTasks, type Area } from "./lists";
 import { admins, inShift, notify, permHolders, pushAndMark, type NewNotif } from "./notify";
 import { DAY_NAMES, parseSnap, slotSpan, weekRow, weekStartOf, type SnapSlot } from "./roster";
 import { setting } from "./settings";
+import { phaseDef, phaseOpen, type EventKind } from "./events";
 
 const MIN = 60_000;
 
 export async function runScheduled(env: Env, now = new Date()): Promise<Record<string, number>> {
   const units = (await env.DB.prepare("SELECT * FROM units").all<UnitRow>()).results;
-  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0, haccp: 0 };
+  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0, haccp: 0, rendezveny: 0 };
   for (const u of units) {
     const parts = await Promise.allSettled([
       taskReminders(env, u, now),
@@ -20,11 +21,13 @@ export async function runScheduled(env: Env, now = new Date()): Promise<Record<s
       missedStarts(env, u, now),
       escalate(env, u, now),
       haccpTimers(env, u, now),
+      eventReminders(env, u, now),
     ]);
     parts.forEach((p, i) => {
       if (p.status === "rejected") console.error("cron", i, p.reason);
     });
-    const [t, r, m, e, h] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    const [t, r, m, e, h, ev] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    out.rendezveny += (ev as number) ?? 0;
     out.haccp += (h as number) ?? 0;
     out.feladat += (t as number) ?? 0;
     out.emlekezteto += (r as number) ?? 0;
@@ -234,3 +237,45 @@ const HACCP_TIMER_TEXT: Record<string, { title: string; body: string; escalate: 
   "halbontas:lejarat": { title: "Hal: letelt a 24 óra", body: "Nyersen már nem adható. A lejáraton belül csak átsütve, különben selejt. Rögzítsd a maradék sorsát.", escalate: true },
   "etelminta:megsemmisites": { title: "Ételminta: letelt a 72 óra", body: "A minta megsemmisíthető; rögzítsd a megsemmisítést.", escalate: false },
 };
+
+/** Rendezvény-teendők (4.10): az esedékes vagy lejárt, nyitott tételről reggel 8 után egyszer értesítés megy
+ *  a tétel felelősének (ha nincs, a rendezvény felelősének, ha az sincs, az adminoknak). Csak megnyílt szakaszból. */
+async function eventReminders(env: Env, unit: UnitRow, now: Date): Promise<number> {
+  const lp = localParts(now, unit.timezone);
+  if (lp.time < "08:00") return 0;
+  const rows = (
+    await env.DB.prepare(
+      `SELECT i.id, i.text, i.phase, i.due_day, i.owner_id, e.id AS event_id, e.name, e.day, e.kind, e.owner_id AS event_owner
+       FROM event_items i JOIN events e ON e.id = i.event_id
+       WHERE e.unit_id = ? AND e.status = 'tervezes' AND i.active = 1 AND i.done_at IS NULL AND i.notified_at IS NULL
+         AND i.kind IN ('teendo', 'haccp') AND i.due_day IS NOT NULL AND i.due_day <= ? LIMIT 100`,
+    )
+      .bind(unit.id, lp.day)
+      .all<{ id: string; text: string; phase: string; due_day: string; owner_id: string | null; event_id: string; name: string; day: string; kind: EventKind; event_owner: string | null }>()
+  ).results.filter((r) => {
+    const p = phaseDef(r.kind, r.phase);
+    return !p || phaseOpen(p, r.day, lp.day).open;
+  });
+  if (!rows.length) return 0;
+  const adm = rows.some((r) => !r.owner_id && !r.event_owner) ? await admins(env, unit.id) : [];
+  // Személyenként és rendezvényenként egy értesítés (ne árassza el a telefont, ha egyszerre több tétel esedékes).
+  const groups = new Map<string, { userId: string; eventId: string; name: string; day: string; texts: string[]; late: boolean }>();
+  for (const r of rows)
+    for (const u of r.owner_id ? [r.owner_id] : r.event_owner ? [r.event_owner] : adm) {
+      const k = `${u}|${r.event_id}`;
+      const g = groups.get(k) ?? { userId: u, eventId: r.event_id, name: r.name, day: r.day, texts: [], late: false };
+      g.texts.push(r.text);
+      g.late ||= r.due_day < lp.day;
+      groups.set(k, g);
+    }
+  const items: NewNotif[] = [...groups.values()].map((g) => ({
+    userId: g.userId,
+    kind: "feladat" as const,
+    title: (g.texts.length === 1 ? `${g.late ? "Lejárt" : "Ma esedékes"}: ${g.texts[0]}` : `${g.texts.length} rendezvény-teendő ${g.late ? "lejárt vagy " : ""}ma esedékes: ${g.name}`).slice(0, 200),
+    body: g.texts.length === 1 ? `${g.name} (${g.day})` : g.texts.slice(0, 5).map((t) => `• ${t}`).join("\n") + (g.texts.length > 5 ? `\n… és még ${g.texts.length - 5}` : ""),
+    link: `#/rendezveny/${g.eventId}`,
+    dedupeKey: `rendezveny:${g.eventId}:${g.userId}:${lp.day}:${g.texts.length}`,
+  }));
+  await env.DB.batch(rows.map((r) => env.DB.prepare("UPDATE event_items SET notified_at = ? WHERE id = ?").bind(now.toISOString(), r.id)));
+  return (await notify(env, unit.id, items)).length;
+}

@@ -10,6 +10,7 @@ import { renderNotifications, pushSetup } from "./notifs.js";
 import { renderHaccpHome, renderHaccpForm, renderHaccpEntry } from "./haccp.js";
 import { renderCashList, renderCashForm } from "./cash.js";
 import { renderKnowledge, renderKnowledgeCard, renderProduct } from "./knowledge.js";
+import { renderEventList, renderEvent } from "./events.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -208,6 +209,8 @@ export async function render() {
   if (route === "#/m/ertesitesek") return renderNotifications();
   if (route === "#/kassza") return renderCashList();
   if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
+  if (route === "#/rendezvenyek" || route.startsWith("#/rendezvenyek?")) return renderEventList(route);
+  if (route.startsWith("#/rendezveny/")) return renderEvent(route.split("/").pop().split("?")[0]);
   if (route === "#/m/tudas" || route.startsWith("#/m/tudas?")) return renderKnowledge(route);
   if (route.startsWith("#/m/tudas/k/")) return renderKnowledgeCard(route.split("/").pop());
   if (route.startsWith("#/m/tudas/t/")) return renderProduct(route.split("/").pop());

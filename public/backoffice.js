@@ -8,6 +8,7 @@ import { pageMessages } from "./notifs.js";
 import { entryHtml, dueText } from "./haccp.js";
 import { pageCash } from "./cash.js";
 import { pageKnowledgeAdmin, pageDishesAdmin } from "./knowledge.js";
+import { renderEventList, pageTemplates } from "./events.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -21,6 +22,8 @@ const PAGES = [
   ["#/bo/beosztas", "Beosztás", "admin"],
   ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
   ["#/bo/kassza", "Kasszazárások", "cash"],
+  ["#/bo/rendezvenyek", "Rendezvények", "admin"],
+  ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
   ["#/bo/tudastar", "Tudástár", "admin"],
   ["#/bo/etelek", "Ételek, allergének", "admin"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
@@ -84,6 +87,8 @@ export async function renderBackoffice(route) {
     "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
     "#/bo/uzenetek": pageMessages,
     "#/bo/tudastar": (m) => pageKnowledgeAdmin(m, route),
+    "#/bo/rendezvenyek": (m) => renderEventList(route, m),
+    "#/bo/sablonok": (m) => pageTemplates(m, route),
     "#/bo/etelek": (m) => pageDishesAdmin(m, route),
     "#/bo/qr": (m) => pageQr(m, route),
   };

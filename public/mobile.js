@@ -8,6 +8,7 @@ import { rosterCard } from "./roster.js";
 import { haccpCard } from "./haccp.js";
 import { cashCard, bindCashCard } from "./cash.js";
 import { pendingAckCard, whatIfButton, openWhatIf } from "./knowledge.js";
+import { eventsCard } from "./events.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -16,9 +17,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -29,6 +30,7 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/haccp/open").catch(() => null),
       api("/api/cash/today/mine").catch(() => null),
       api("/api/knowledge/pending").catch(() => null),
+      api("/api/events/mine").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -108,6 +110,7 @@ export async function renderToday({ openEq = null } = {}) {
     ${rosterCard(myRoster)}
     ${unseenCard(unseen)}
     ${pendingAckCard(kbPending)}
+    ${eventsCard(evMine)}
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
     ${cashCard(cashToday)}
@@ -138,6 +141,7 @@ export async function renderToday({ openEq = null } = {}) {
       <a class="button" href="#/m/jelentes/uj">Jelentés: hiba, kár, baleset, panasz</a>
       <a class="button" href="#/m/jelentesek">${state.me.isLeader ? "Jelentések" : "Jelentéseim"}</a>
       <a class="button" href="#/m/naplo">E-napló</a>
+      <a class="button" href="#/rendezvenyek">Rendezvények, kitelepülések</a>
     </section>
     <div id="sheet"></div>`;
 
