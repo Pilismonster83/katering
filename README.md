@@ -94,6 +94,14 @@ A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van 
 - **Allergénmátrix (M3) és készítési mód (M2):** ételenként; „a vendég nem ehet” szűrő; az ellenőrizetlen tételeknél „kérdezd a konyhát”. Szerkeszteni csak a backoffice **Ételek, allergének** lapján lehet.
 - **Termékkártya:** leírás, eredet, ízvilág, kínálás, vendégkérdések, fénykép, „új a kínálatban”, nyugtázás kérése (változatonként). Különleges ital: a Beállításokban megadott árküszöb fölött automatikusan, tételenként kézzel felülírható.
 
+## Rendezvény és kitelepülés (8. ütem)
+
+- **Rendezvény** sablonból indul (Backoffice → Rendezvények, vagy a Rendezvényfelelős jogú dolgozó a telefonján). Adatlap: időpont, helyszín, megrendelő, létszám, jelleg, kínálat, különleges kérések, ár és előleg, felelős, személyzet.
+- **Szakaszos listák:** Egyeztetés → 2–4 héttel előtte → 1 héttel → 2–3 nappal → Előző nap → Aznap → Utána; a szakasz a nap közeledtével nyílik meg. Minden tételnek felelőse és határideje van; az esedékes teendőről reggel 8 után értesítés megy (személyenként, rendezvényenként egy). A Mai teendőimen „Rendezvény-teendőim” kártya.
+- **Ételek** (adagszám, tálalás módja) → HACCP-teendők maguktól: melegen tartás félóránként, lehűtés és újramelegítés, ételminta 29 adag fölött; a tétel az előre kitöltött naplót nyitja.
+- **Kitelepülés** a „Kitelepülés eljárásrendje” (2025, rev0) szerinti listával; önállóan vagy rendezvényhez kapcsolva. **Leltárív:** kivitt és visszahozott mennyiség, fogyás, várható bevétel, eszközhiány, összevetés a kitelepülési kasszazárással.
+- **Lezárás** csak a tapasztalatok kitöltésével; az admin egy gombbal a sablonba emeli a tanulságot (új tétel vagy megjegyzés egy tételhez, „év · esemény” forrással). Sablonok: Backoffice → Rendezvény-sablonok (másolással jellegenként több).
+
 ## Helyi fejlesztés
 
 ```bash
