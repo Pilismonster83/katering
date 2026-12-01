@@ -36,6 +36,8 @@ jobs:
       - name: D1 adatbázis (katering-teszt) – létrehozás, ha még nincs
         run: |
           exec > >(tee -a ci.log) 2>&1
+          set -o pipefail
+          npx wrangler whoami
           id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s).find(x=>x.name==="katering-teszt");process.stdout.write(r?r.uuid:"")})')
           if [ -z "$id" ]; then
             npx wrangler d1 create katering-teszt
