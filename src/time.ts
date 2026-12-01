@@ -58,13 +58,25 @@ export interface DayHours {
   close: Date;
 }
 
+/** Rendkívüli zárva tartás és rendkívüli nyitvatartás napjai (helyi nap → nyitás, zárás). */
+export interface DayOverrides {
+  closed: ReadonlySet<string>;
+  extra: ReadonlyMap<string, [string, string]>;
+}
+
+function asOverrides(o: ReadonlySet<string> | DayOverrides): DayOverrides {
+  return o instanceof Set ? { closed: o, extra: new Map() } : (o as DayOverrides);
+}
+
 /**
  * Az adott helyi nap nyitvatartása UTC-ben, vagy null, ha zárva.
+ * Sorrend: rendkívüli zárva tartás → rendkívüli nyitvatartás → heti nyitvatartás.
  * Ha a zárás éjfél utánra esik (pl. 01:00), a zárás a következő napra kerül.
  */
-export function hoursFor(day: string, hours: OpeningHours, tz: string, closedDays: ReadonlySet<string>): DayHours | null {
-  if (closedDays.has(day)) return null;
-  const h = hours[String(weekdayOf(day))];
+export function hoursFor(day: string, hours: OpeningHours, tz: string, overrides: ReadonlySet<string> | DayOverrides): DayHours | null {
+  const o = asOverrides(overrides);
+  if (o.closed.has(day)) return null;
+  const h = o.extra.get(day) ?? hours[String(weekdayOf(day))];
   if (!h) return null;
   const open = zonedToUtc(day, h[0], tz);
   let close = zonedToUtc(day, h[1], tz);
@@ -73,7 +85,7 @@ export function hoursFor(day: string, hours: OpeningHours, tz: string, closedDay
 }
 
 /** A `day` utáni első nyitvatartási nap nyitása (legfeljebb 14 napot keres). */
-export function nextOpening(day: string, hours: OpeningHours, tz: string, closedDays: ReadonlySet<string>): Date | null {
+export function nextOpening(day: string, hours: OpeningHours, tz: string, closedDays: ReadonlySet<string> | DayOverrides): Date | null {
   for (let i = 1; i <= 14; i++) {
     const h = hoursFor(addDays(day, i), hours, tz, closedDays);
     if (h) return h.open;

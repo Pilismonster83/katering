@@ -61,17 +61,39 @@ export async function renderBackoffice(route) {
 // ---------------- Mai állapot ----------------
 
 async function pageToday(main) {
-  const [today, shifts] = await Promise.all([api("/api/fridge/today?all=1"), api("/api/admin/shifts")]);
+  const [today, shifts, extras] = await Promise.all([api("/api/fridge/today?all=1"), api("/api/admin/shifts"), api("/api/admin/extra-openings")]);
   const open = shifts.filter((s) => s.status === "nyitott");
   const cls = (st) => (st.done ? (st.status === "megfelelo" ? "ok" : "bad") : st.state === "kesik" ? "bad" : st.state === "esedekes" ? "warn" : "");
   const txt = (st) => (st.done ? fmtC(st.value) : { var: "később", esedekes: "esedékes", kesik: "hiányzik" }[st.state]);
   main.innerHTML = `
-    <h1>Mai állapot <span class="muted small">${fmtDate(new Date().toISOString())} · ${today.open ? `nyitva ${fmtTime(today.openAt)}–${fmtTime(today.closeAt)}` : "ma zárva"}</span></h1>
+    <h1>Mai állapot <span class="muted small">${fmtDate(new Date().toISOString())} · ${today.open ? `${today.extraOpening ? "rendkívüli nyitvatartás" : "nyitva"} ${fmtTime(today.openAt)}–${fmtTime(today.closeAt)}` : "ma zárva"}</span></h1>
+    ${today.extraOpening ? `<p class="pill warn">Ma rendkívüli nyitvatartás: ${esc(today.extraOpening.reason || "")}</p>` : ""}
     <div class="kpis">
       <a class="kpi ${today.openDeviations ? "bad" : "ok"}" href="#/bo/elteresek"><b>${today.openDeviations}</b><span>nyitott eltérés</span></a>
       <a class="kpi" href="#/bo/muszakok"><b>${open.length}</b><span>nyitott műszak</span></a>
       <div class="kpi ${today.equipment.some((e) => e.recheck) ? "warn" : ""}"><b>${today.equipment.filter((e) => e.recheck).length}</b><span>esedékes újramérés</span></div>
     </div>
+    <section class="card" id="extra">
+      <div class="row-between"><h2>Rendkívüli nyitvatartás</h2><button class="primary small-btn" id="extra-new">+ Rendkívüli nyitás</button></div>
+      <p class="muted small">Egy egyébként zárt (vagy eltérő idejű) napon, pl. hétfői rendezvénynél: azon a napon a megadott idő szerint kötelezőek a nyitási és zárási feladatok, és a műszakfigyelés is ehhez igazodik. A rendkívüli zárva tartás a Beállításokban van.</p>
+      <form id="extra-form" class="filters" hidden>
+        <label>Nap<input type="date" name="day" required></label>
+        <label>Nyitás<input type="time" name="openTime" value="12:00" required></label>
+        <label>Zárás<input type="time" name="closeTime" value="23:00" required></label>
+        <label>Ok<input name="reason" placeholder="pl. céges rendezvény" required></label>
+        <button class="primary" type="submit">Felvétel</button>
+      </form>
+      ${
+        extras.length
+          ? `<ul>${extras
+              .map(
+                (x) =>
+                  `<li><b>${esc(x.day)}</b> (${DAYS[isoWeekday(x.day)].toLowerCase()}) ${esc(x.openTime)}–${esc(x.closeTime)} – ${esc(x.reason || "")}${x.createdBy ? ` <span class="muted small">· ${esc(x.createdBy)}</span>` : ""} <button class="link" data-xdel="${esc(x.day)}">törlés</button></li>`,
+              )
+              .join("")}</ul>`
+          : `<p class="muted">Nincs felvett rendkívüli nyitvatartás.</p>`
+      }
+    </section>
     <section class="card">
       <h2>Hűtők és fagyasztók</h2>
       <table><thead><tr><th>Jel</th><th>Berendezés</th><th>Határérték</th><th>Nyitás</th><th>Zárás</th><th>Újramérés</th></tr></thead>
@@ -89,6 +111,33 @@ async function pageToday(main) {
       <h2>Műszakban</h2>
       ${open.length ? `<ul>${open.map((s) => `<li><b>${esc(s.user_name)}</b> – ${s.roles.map((r) => ROLE_LABEL[r]).join(" + ")} · ${fmtDateTime(s.started_at)} óta ${s.unclosed ? `<span class="pill bad">lezáratlan</span>` : ""}</li>`).join("")}</ul>` : `<p class="muted">Most senki sincs műszakban.</p>`}
     </section>`;
+
+  const xf = main.querySelector("#extra-form");
+  main.querySelector("#extra-new").onclick = () => {
+    xf.hidden = !xf.hidden;
+    if (!xf.day.value) xf.day.value = localDay();
+  };
+  xf.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/admin/extra-openings", { body: Object.fromEntries(new FormData(xf)) });
+      toast("Rendkívüli nyitvatartás felvéve.");
+      renderBackoffice(location.hash);
+    } catch (ex) {
+      toast(ex.message, "bad");
+    }
+  };
+  for (const b of main.querySelectorAll("[data-xdel]")) {
+    b.onclick = async () => {
+      await api(`/api/admin/extra-openings/${b.dataset.xdel}`, { method: "DELETE" }).catch((ex) => toast(ex.message, "bad"));
+      renderBackoffice(location.hash);
+    };
+  }
+}
+
+function isoWeekday(day) {
+  const w = new Date(day + "T12:00:00Z").getUTCDay();
+  return w === 0 ? 7 : w;
 }
 
 // ---------------- Hűtőnapló ----------------
@@ -585,7 +634,7 @@ async function pageSettings(main) {
 
 // ---------------- Változásnapló ----------------
 
-const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
+const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
 
 async function pageChangelog(main) {
   const entity = new URLSearchParams(location.hash.split("?")[1] || "").get("entity") || "";
@@ -674,5 +723,6 @@ async function pageReport(main) {
       }
     </section>
     ${r.closedDays.length ? `<p class="small">Rendkívüli zárva tartás: ${r.closedDays.map(esc).join(", ")}</p>` : ""}
+    ${r.extraOpenings?.length ? `<p class="small">Rendkívüli nyitvatartás: ${r.extraOpenings.map((x) => `${esc(x.day)} ${esc(x.openTime)}–${esc(x.closeTime)} (${esc(x.reason || "")})`).join(", ")}</p>` : ""}
     <footer class="rep-foot small">Készült: ${fmtDateTime(r.generatedAt)} · ${esc(r.generatedBy)} · Katering. A javított bejegyzések áthúzva, az eredeti értékkel együtt láthatók.</footer>`;
 }

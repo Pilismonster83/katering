@@ -1,12 +1,23 @@
 // A nap állapota: elvárt hűtőmérések (nyitás, zárás), újramérések, nyitott eltérések.
 import type { Env, EquipmentRow, ShiftRow, UnitRow } from "./types";
-import { hoursFor, localParts, nextOpening, type OpeningHours } from "./time";
+import { addDays, hoursFor, localParts, nextOpening, type DayOverrides, type OpeningHours } from "./time";
 
 export async function closedDaysFor(env: Env, unitId: string, from: string, to: string): Promise<Set<string>> {
   const { results } = await env.DB.prepare("SELECT day FROM unit_closures WHERE unit_id = ? AND day BETWEEN ? AND ?")
     .bind(unitId, from, to)
     .all<{ day: string }>();
   return new Set(results.map((r) => r.day));
+}
+
+/** Rendkívüli zárva tartás és nyitvatartás az időszakra. */
+export async function dayOverridesFor(env: Env, unitId: string, from: string, to: string): Promise<DayOverrides> {
+  const [closed, extra] = await Promise.all([
+    closedDaysFor(env, unitId, from, to),
+    env.DB.prepare("SELECT day, open_time, close_time FROM unit_extra_openings WHERE unit_id = ? AND day BETWEEN ? AND ?")
+      .bind(unitId, from, to)
+      .all<{ day: string; open_time: string; close_time: string }>(),
+  ]);
+  return { closed, extra: new Map(extra.results.map((r) => [r.day, [r.open_time, r.close_time] as [string, string]])) };
 }
 
 export function openingHours(unit: UnitRow): OpeningHours {
@@ -36,6 +47,8 @@ export interface EquipmentDayStatus {
 export interface DayStatus {
   day: string;
   open: boolean;
+  /** Rendkívüli nyitvatartás a napra (pl. rendezvény), az okkal. */
+  extraOpening: { reason: string | null } | null;
   openAt: string | null;
   closeAt: string | null;
   equipment: EquipmentDayStatus[];
@@ -60,8 +73,8 @@ interface MeasRow {
 export async function dayStatus(env: Env, unit: UnitRow, now = new Date(), areas?: ("konyha" | "pult")[]): Promise<DayStatus> {
   const tz = unit.timezone;
   const day = localParts(now, tz).day;
-  const closed = await closedDaysFor(env, unit.id, day, day);
-  const hours = hoursFor(day, openingHours(unit), tz, closed);
+  const overrides = await dayOverridesFor(env, unit.id, day, day);
+  const hours = hoursFor(day, openingHours(unit), tz, overrides);
 
   let eq = (
     await env.DB.prepare("SELECT * FROM equipment WHERE unit_id = ? AND active = 1 ORDER BY sort, code").bind(unit.id).all<EquipmentRow>()
@@ -122,6 +135,7 @@ export async function dayStatus(env: Env, unit: UnitRow, now = new Date(), areas
   return {
     day,
     open: !!hours,
+    extraOpening: overrides.extra.has(day) && !overrides.closed.has(day) ? { reason: await extraReason(env, unit.id, day) } : null,
     openAt: hours?.open.toISOString() ?? null,
     closeAt: hours?.close.toISOString() ?? null,
     equipment,
@@ -136,8 +150,14 @@ export async function isUnclosed(env: Env, unit: UnitRow, shift: ShiftRow, now =
   if (shift.status !== "nyitott") return false;
   const tz = unit.timezone;
   const startDay = localParts(new Date(shift.started_at), tz).day;
-  const closed = await closedDaysFor(env, unit.id, startDay, localParts(now, tz).day);
-  const next = nextOpening(startDay, openingHours(unit), tz, closed);
+  // A keresés 14 napra előre néz, ezért a rendkívüli napokat is addig töltjük be.
+  const overrides = await dayOverridesFor(env, unit.id, startDay, addDays(startDay, 15));
+  const next = nextOpening(startDay, openingHours(unit), tz, overrides);
   if (next) return now >= next;
   return now.getTime() - Date.parse(shift.started_at) > 24 * 3600_000;
+}
+
+async function extraReason(env: Env, unitId: string, day: string): Promise<string | null> {
+  const r = await env.DB.prepare("SELECT reason FROM unit_extra_openings WHERE unit_id = ? AND day = ?").bind(unitId, day).first<{ reason: string | null }>();
+  return r?.reason ?? null;
 }

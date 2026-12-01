@@ -55,6 +55,18 @@ describe("helyi idő és nyitvatartás", () => {
   it("rendkívüli zárva tartás", () => {
     expect(hoursFor("2026-12-02", hours, tz, new Set(["2026-12-02"]))).toBeNull();
   });
+  it("rendkívüli nyitvatartás hétfőn (rendezvény), éjfél utáni zárással", () => {
+    const o = { closed: new Set<string>(), extra: new Map<string, [string, string]>([["2026-11-30", ["10:00", "01:00"]]]) };
+    const h = hoursFor("2026-11-30", hours, tz, o)!;
+    expect(h.open.toISOString()).toBe("2026-11-30T09:00:00.000Z");
+    expect(h.close.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    // vasárnap után a következő nyitás a hétfői rendezvény, nem a szerda
+    expect(nextOpening("2026-11-29", hours, tz, o)!.toISOString()).toBe("2026-11-30T09:00:00.000Z");
+  });
+  it("rendkívüli zárva tartás erősebb a rendkívüli nyitásnál", () => {
+    const o = { closed: new Set(["2026-11-30"]), extra: new Map<string, [string, string]>([["2026-11-30", ["10:00", "22:00"]]]) };
+    expect(hoursFor("2026-11-30", hours, tz, o)).toBeNull();
+  });
   it("következő nyitás: vasárnap után szerda", () => {
     expect(nextOpening("2026-12-06", hours, tz, new Set())!.toISOString()).toBe("2026-12-09T11:00:00.000Z");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
