@@ -565,3 +565,15 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
   body .doc-view .doc-page img { max-height: 27cm; }
 }
 .bo-form .inline-actions .button, .bo-form .inline-actions button { width: auto; flex: none; }
+
+/* Hatósági csempék: ikon, szín, a hosszú név tördelve (ne lógjon ki) */
+.au-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.au-tile { --au: #5b6475; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 12px 8px; min-width: 0;
+  border: 1px solid var(--line); border-top: 4px solid var(--au); border-radius: 12px; background: #fff; color: var(--text); text-decoration: none; text-align: center; }
+.au-tile:hover { background: #f7f7f4; }
+.au-tile.active { background: var(--au); color: #fff; }
+.au-ic { font-size: 1.7rem; line-height: 1; }
+.au-nm { font-weight: 600; font-size: .9rem; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.au-nav { --au: #2f6fb5; } .au-nebih { --au: #2e8b57; } .au-rendorseg { --au: #1f3a93; } .au-munkaugy { --au: #d17a00; }
+.au-fogyved { --au: #8e44ad; } .au-nepeu { --au: #c0392b; } .au-katved { --au: #e74c3c; } .au-jegyzo { --au: #6d4c41; } .au-egyeb { --au: #5b6475; }
+@media (max-width: 560px) { .au-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .au-nm { font-size: .82rem; } .au-ic { font-size: 1.5rem; } }

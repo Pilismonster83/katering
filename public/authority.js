@@ -6,6 +6,19 @@ import { photoPicker, photoStrip } from "./photos.js";
 
 const VALID = { lejart: ["lejárt", "bad"], hamarosan: ["hamarosan lejár", "warn"], ervenyes: ["érvényes", "megfelelo"] };
 const validPill = (d) => (d.validity ? `<span class="pill ${VALID[d.validity][1]}">${VALID[d.validity][0]}${d.validUntil ? ` · ${esc(d.validUntil)}` : ""}</span>` : "");
+// Hatóságonként ikon és szín (az induló hatóságok azonosítója szerint; új hatóságnál a névből, végül általános).
+const AU_ICON = {
+  "auth-nav": ["🧾", "nav"],
+  "auth-nebih": ["🍽️", "nebih"],
+  "auth-rendorseg": ["🚓", "rendorseg"],
+  "auth-munkaugy": ["👷", "munkaugy"],
+  "auth-fogyved": ["🛒", "fogyved"],
+  "auth-nepeu": ["🩺", "nepeu"],
+  "auth-katved": ["🧯", "katved"],
+  "auth-jegyzo": ["🏛️", "jegyzo"],
+};
+const AU_WORDS = [[/nav|adó/i, "🧾"], [/nébih|élelmiszer/i, "🍽️"], [/rendőr/i, "🚓"], [/munka|foglalkoztat/i, "👷"], [/fogyaszt/i, "🛒"], [/egészség|tisztiorvos/i, "🩺"], [/tűz|katasztróf/i, "🧯"], [/jegyző|önkormányzat/i, "🏛️"]];
+export const auIcon = (a) => AU_ICON[a.id] || [AU_WORDS.find(([re]) => re.test(a.name))?.[1] || "📋", "egyeb"];
 const localInput = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 // ---------------- Mai teendőim kártya ----------------
@@ -54,12 +67,17 @@ export async function renderAuthority(route) {
     </section>
     <section class="card">
       <h2>Melyik hatóság jött?</h2>
-      <div class="au-grid">${d.authorities.map((x) => `<a class="button ${cur?.id === x.id ? "primary" : ""}" href="#/hatosag?h=${x.id}">${esc(x.name)}</a>`).join("")}</div>
+      <div class="au-grid">${d.authorities
+        .map((x) => {
+          const [ic, col] = auIcon(x);
+          return `<a class="au-tile au-${col} ${cur?.id === x.id ? "active" : ""}" href="#/hatosag?h=${x.id}" lang="hu"><span class="au-ic" aria-hidden="true">${ic}</span><span class="au-nm">${esc(x.name)}</span></a>`;
+        })
+        .join("")}</div>
     </section>
     ${
       cur
         ? `<section class="card" id="aulist">
-            <h2>${esc(cur.name)}: mit szoktak kérni</h2>
+            <h2><span aria-hidden="true">${auIcon(cur)[0]}</span> ${esc(cur.name)}: mit szoktak kérni</h2>
             <ul class="au-items">${cur.items
               .map(
                 (i) => `<li><span>${esc(i.text)}</span><span class="au-acts">${i.link ? `<a class="button small-btn" href="${esc(i.link)}">Megnyitás</a>` : ""}${i.docs.map(docBtn).join("")}${
