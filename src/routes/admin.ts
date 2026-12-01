@@ -315,6 +315,12 @@ admin.delete("/closures/:day", requireAdmin, async (c) => {
 
 // ---------------- Törzsadatok: berendezések (admin) ----------------
 
+/** Új berendezés a lista végére kerül. */
+async function nextSort(env: AppEnv["Bindings"], unitId: string): Promise<number> {
+  const r = await env.DB.prepare("SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM equipment WHERE unit_id = ?").bind(unitId).first<{ n: number }>();
+  return r?.n ?? 1;
+}
+
 function parseEquipment(b: Record<string, unknown>, partial: boolean): { data?: Record<string, unknown>; error?: string } {
   const d: Record<string, unknown> = {};
   const str = (k: string, col: string, required = false) => {
@@ -367,6 +373,7 @@ admin.post("/equipment", requireAdmin, async (c) => {
   const a = c.get("actor");
   const { data, error } = parseEquipment(await readJson<Record<string, unknown>>(c), false);
   if (error) return c.json({ error }, 400);
+  if (data!.sort === undefined) data!.sort = await nextSort(c.env, a.unit.id);
   const id = crypto.randomUUID();
   const cols = Object.keys(data!);
   try {
@@ -384,6 +391,53 @@ admin.post("/equipment", requireAdmin, async (c) => {
   }
   const row = await c.env.DB.prepare("SELECT * FROM equipment WHERE id = ?").bind(id).first<EquipmentRow>();
   return c.json(equipmentDto(row!), 201);
+});
+
+/**
+ * Kombinált (hűtő/fagyasztó) gép felvétele egy lépésben: két mérési pont jön létre,
+ * a hűtőrész és a fagyasztórész saját jellel és határértékkel (mint a H4/F3 párnál).
+ */
+admin.post("/equipment/kombinalt", requireAdmin, async (c) => {
+  const a = c.get("actor");
+  const b = await readJson<Record<string, unknown>>(c);
+  const common = { area: b.area, location: b.location, contents: b.contents, active: true };
+  const name = String(b.name ?? "").trim();
+  const h = (b.huto ?? {}) as Record<string, unknown>;
+  const f = (b.fagyaszto ?? {}) as Record<string, unknown>;
+  const hp = parseEquipment(
+    { ...common, kind: "huto", code: h.code, name: name ? `${name} – hűtőrész` : "hűtőrész", minC: h.minC, maxC: h.maxC, discardAboveC: h.discardAboveC },
+    false,
+  );
+  if (hp.error) return c.json({ error: `Hűtőrész: ${hp.error}` }, 400);
+  const fp = parseEquipment(
+    { ...common, kind: "fagyaszto", code: f.code, name: name ? `${name} – fagyasztórész` : "fagyasztórész", minC: null, maxC: f.maxC, discardAboveC: null },
+    false,
+  );
+  if (fp.error) return c.json({ error: `Fagyasztórész: ${fp.error}` }, 400);
+  if (String(hp.data!.code).toLowerCase() === String(fp.data!.code).toLowerCase()) return c.json({ error: "A két résznek különböző jel kell." }, 400);
+  const sort = await nextSort(c.env, a.unit.id);
+  hp.data!.sort = sort;
+  fp.data!.sort = sort + 1;
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const stmts = [hp.data!, fp.data!].flatMap((data, i) => {
+    const cols = Object.keys(data);
+    return [
+      c.env.DB.prepare(`INSERT INTO equipment (id, unit_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`).bind(
+        ids[i],
+        a.unit.id,
+        ...cols.map((k) => data[k]),
+      ),
+      changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "create", entity: "equipment", entityId: ids[i], newValue: data }),
+    ];
+  });
+  try {
+    await c.env.DB.batch(stmts);
+  } catch (e) {
+    if (String(e).includes("UNIQUE")) return c.json({ error: "Valamelyik jel már foglalt." }, 409);
+    throw e;
+  }
+  const rows = await c.env.DB.prepare("SELECT * FROM equipment WHERE id IN (?, ?)").bind(ids[0], ids[1]).all<EquipmentRow>();
+  return c.json(rows.results.map(equipmentDto), 201);
 });
 
 /** Módosítás naplózva; a korábbi mérések megfelelőségét nem írja át (a mérés a saját határértékét őrzi). */
