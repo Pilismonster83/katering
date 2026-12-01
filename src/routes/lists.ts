@@ -18,6 +18,7 @@ import {
   type RunRow,
 } from "../lists";
 import { myAreas } from "./fridge";
+import { myJournalTasks } from "./journal";
 
 export const lists = new Hono<AppEnv>();
 
@@ -36,7 +37,7 @@ lists.get("/tasks", async (c) => {
           .all()
       ).results
     : [];
-  return c.json({ ...rest, areas, hasShift: !!shift, me: a.user.id, lists: catalogue });
+  return c.json({ ...rest, areas, hasShift: !!shift, me: a.user.id, lists: catalogue, journalTasks: await myJournalTasks(c.env, a) });
 });
 
 async function canUseArea(c: { env: AppEnv["Bindings"] }, a: Actor, area: Area) {

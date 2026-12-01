@@ -3,6 +3,8 @@ import { $app, api, esc, flushOutbox, outboxCount } from "./lib.js";
 import { renderToday, renderDeviationsMobile, renderNewDeviation, renderChecklist } from "./mobile.js";
 import { renderBackoffice } from "./backoffice.js";
 import { renderScrapForm, renderScrapView } from "./scrap.js";
+import { renderJournal, renderNewPost, renderPost } from "./journal.js";
+import { renderNewIncident, renderIncidentsMobile, renderIncidentMobile } from "./incidents.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -41,12 +43,13 @@ function renderNav(route) {
   $topbar.hidden = false;
   const links = [];
   if (canWork(me)) links.push(["#/", "Mai teendőim"]);
+  links.push(["#/m/naplo", "E-napló"]);
   if (me.isLeader) links.push(["#/bo", "Backoffice"]);
   links.push(["#/fiok", "Fiókom"]);
   $nav.innerHTML =
     links
       .map(([h, t]) => {
-        const active = h === "#/" ? route === "#/" || route.startsWith("#/m/") : route.startsWith(h);
+        const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !route.startsWith("#/m/naplo")) : route.startsWith(h);
         return `<a href="${h}" class="${active ? "active" : ""}">${t}</a>`;
       })
       .join("") + `<span id="outbox" class="badge warn" hidden></span>`;
@@ -77,6 +80,12 @@ export async function render() {
   if (route.startsWith("#/bo") && me.isLeader) return renderBackoffice(route);
   if (route === "#/m/elteresek") return renderDeviationsMobile();
   if (route === "#/m/uj-elteres") return renderNewDeviation();
+  if (route === "#/m/naplo" || route.startsWith("#/m/naplo?")) return renderJournal(route);
+  if (route === "#/m/naplo/uj") return renderNewPost();
+  if (route.startsWith("#/m/naplo/")) return renderPost(route.split("/").pop());
+  if (route.startsWith("#/m/jelentes/uj")) return renderNewIncident(route);
+  if (route === "#/m/jelentesek") return renderIncidentsMobile();
+  if (route.startsWith("#/m/jelentes/")) return renderIncidentMobile(route.split("/").pop());
   if (route.startsWith("#/m/selejt/uj") || route.startsWith("#/m/selejt/szerkeszt/")) return renderScrapForm(route);
   if (route.startsWith("#/m/selejt/")) return renderScrapView(route.split("/").pop());
   if (route.startsWith("#/m/lista?") || route.startsWith("#/m/kitoltes/")) return renderChecklist(route);

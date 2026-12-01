@@ -1,12 +1,16 @@
 // Backoffice (számítógépre): mai állapot, naplók, eltérések, műszakok, Jogosultságok, Beállítások, törzsadatok, változásnapló, kimutatás.
 import { $app, api, esc, fmtC, fmtDate, fmtDateTime, fmtTime, localDay, dayStartIso, addDays, toast, parseNumber, STATUS_LABEL, SLOT_LABEL } from "./lib.js";
 import { state, go } from "./app.js";
+import { postCard, bindSeen, TAG_LABEL } from "./journal.js";
+import { photoStrip } from "./photos.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
   ["#/bo/naplo", "Hűtőnapló", "admin"],
   ["#/bo/elteresek", "Eltérések", "admin"],
   ["#/bo/selejtezes", "Selejtezés", "admin"],
+  ["#/bo/jelentesek", "Jelentések", "admin"],
+  ["#/bo/enaplo", "E-napló", "admin"],
   ["#/bo/listanaplo", "Listanapló", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
@@ -50,6 +54,8 @@ export async function renderBackoffice(route) {
     "#/bo/berendezesek": pageEquipment,
     "#/bo/listak": pageLists,
     "#/bo/selejtezes": pageScrap,
+    "#/bo/jelentesek": pageIncidents,
+    "#/bo/enaplo": pageJournal,
     "#/bo/listanaplo": pageListLog,
     "#/bo/beallitasok": pageSettings,
     "#/bo/valtozasnaplo": pageChangelog,
@@ -73,6 +79,7 @@ async function pageToday(main) {
     api("/api/admin/extra-openings"),
     api("/api/tasks"),
   ]);
+  const inc = await api("/api/incidents/summary").catch(() => ({ open: 0, overdue: 0, recent: 0 }));
   const tasks = board.tasks.filter((t) => t.type !== "hutomeres" && t.type !== "ujrameres");
   const late = tasks.filter((t) => t.state === "kesik").length;
   const open = shifts.filter((s) => s.status === "nyitott");
@@ -86,6 +93,7 @@ async function pageToday(main) {
       <a class="kpi" href="#/bo/muszakok"><b>${open.length}</b><span>nyitott műszak</span></a>
       <div class="kpi ${today.equipment.some((e) => e.recheck) ? "warn" : ""}"><b>${today.equipment.filter((e) => e.recheck).length}</b><span>esedékes újramérés</span></div>
       <a class="kpi ${late ? "bad" : "ok"}" href="#/bo"><b>${late}</b><span>késő feladat</span></a>
+      <a class="kpi ${inc.overdue ? "bad" : inc.open ? "warn" : "ok"}" href="#/bo/jelentesek"><b>${inc.open}</b><span>nyitott jelentés${inc.overdue ? `, ebből ${inc.overdue} lejárt határidejű` : ""}</span></a>
     </div>
     ${tasksTable(tasks, board)}
     <section class="card" id="extra">
@@ -445,6 +453,186 @@ async function scrapDetail(main, id) {
   };
   main.querySelector("#close")?.addEventListener("click", (e) => run(e.target, `/api/scrap/${v.id}/close`, (r) => `Hitelesítve: ${r.number}.`));
   main.querySelector("#resend")?.addEventListener("click", (e) => run(e.target, `/api/scrap/${v.id}/send`, () => "Újraküldés."));
+}
+
+// ---------------- E-napló ----------------
+
+async function pageJournal(main) {
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  const params = new URLSearchParams();
+  for (const k of ["tag", "author", "q", "tasks"]) if (q.get(k)) params.set(k, q.get(k));
+  if (q.get("from")) params.set("from", dayStartIso(q.get("from")));
+  if (q.get("to")) params.set("to", dayStartIso(addDays(q.get("to"), 1)));
+  params.set("limit", "200");
+  const [list, people] = await Promise.all([api(`/api/journal?${params}`), api("/api/admin/users")]);
+  const active = people.filter((p) => p.active !== false);
+  main.innerHTML = `
+    <h1 class="no-print">E-napló</h1>
+    <form id="jf" class="filters no-print">
+      <label>Címke<select name="tag"><option value="">mind</option>${Object.entries(TAG_LABEL).map(([k, t]) => `<option value="${k}" ${q.get("tag") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Szerző<select name="author"><option value="">mindenki</option>${active.map((p) => `<option value="${p.id}" ${q.get("author") === p.id ? "selected" : ""}>${esc(p.displayName)}</option>`).join("")}</select></label>
+      <label>Ettől<input type="date" name="from" value="${esc(q.get("from") || "")}"></label>
+      <label>Eddig<input type="date" name="to" value="${esc(q.get("to") || "")}"></label>
+      <label>Keresés<input name="q" value="${esc(q.get("q") || "")}"></label>
+      <label class="chk"><input type="checkbox" name="tasks" value="1" ${q.get("tasks") ? "checked" : ""}> csak teendők</label>
+      <button class="primary" type="submit">Szűrés</button>
+    </form>
+    <p class="muted small">${list.length} bejegyzés. A kitűzött bejegyzés a megadott napig mindenkinél felül marad. Teendővé alakításkor a felelős a Mai teendőim között látja.</p>
+    ${list
+      .map((p) =>
+        postCard(p, {
+          link: false,
+          actions: `${p.pinned ? `<button class="secondary small-btn" data-pin="${p.id}" data-days="0">Levétel</button>` : `<button class="secondary small-btn" data-pin="${p.id}" data-days="3">Kitűzés 3 napra</button>`}
+            ${!p.task || p.task.doneAt ? `<button class="secondary small-btn" data-task="${p.id}">Teendővé alakítás</button>` : `<button class="secondary small-btn" data-done="${p.id}">Teendő kész</button>`}
+            <a class="small" href="#/m/naplo/${p.id}">Hozzászólások (${p.comments}) →</a>`,
+        }) + `<form class="card task-form" data-tf="${p.id}" hidden><div class="filters">
+            <label>Felelős<select name="assignee">${active.map((u) => `<option value="${u.id}">${esc(u.displayName)}</option>`).join("")}</select></label>
+            <label>Határidő<input type="date" name="due" value="${localDay()}" required></label>
+            <button class="primary" type="submit">Teendő mentése</button></div></form>`,
+      )
+      .join("")}`;
+  main.querySelector("#jf").onsubmit = (e) => {
+    e.preventDefault();
+    const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
+    go(`#/bo/enaplo?${p}`);
+  };
+  const reload = () => pageJournal(main);
+  bindSeen(main, reload);
+  for (const b of main.querySelectorAll("[data-pin]"))
+    b.onclick = async () => {
+      await api(`/api/journal/${b.dataset.pin}/pin`, { body: { days: Number(b.dataset.days) } }).catch((ex) => toast(ex.message, "bad"));
+      reload();
+    };
+  for (const b of main.querySelectorAll("[data-task]")) b.onclick = () => (main.querySelector(`[data-tf="${b.dataset.task}"]`).hidden = false);
+  for (const b of main.querySelectorAll("[data-done]"))
+    b.onclick = async () => {
+      await api(`/api/journal/${b.dataset.done}/task/done`, { body: {} }).catch((ex) => toast(ex.message, "bad"));
+      reload();
+    };
+  for (const f of main.querySelectorAll("[data-tf]"))
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/journal/${f.dataset.tf}/task`, { body: { assigneeId: f.assignee.value, due: f.due.value } });
+        toast("Teendő kiosztva.");
+        reload();
+      } catch (ex) {
+        toast(ex.message, "bad");
+      }
+    };
+}
+
+// ---------------- Jelentések ----------------
+
+async function pageIncidents(main) {
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  if (q.get("id")) return incidentDetail(main, q.get("id"));
+  const meta = await api("/api/incidents/meta");
+  const params = new URLSearchParams();
+  for (const k of ["kind", "status"]) if (q.get(k)) params.set(k, q.get(k));
+  if (!q.has("status")) params.set("status", "nyitott");
+  if (q.get("from")) params.set("from", dayStartIso(q.get("from")));
+  if (q.get("to")) params.set("to", dayStartIso(addDays(q.get("to"), 1)));
+  const list = await api(`/api/incidents?${params}`);
+  const st = params.get("status") || "";
+  main.innerHTML = `
+    <h1>Nem megfelelőségi és incidensjelentések</h1>
+    <form id="if" class="filters">
+      <label>Fajta<select name="kind"><option value="">mind</option>${Object.entries(meta.kinds).map(([k, t]) => `<option value="${k}" ${q.get("kind") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Állapot<select name="status"><option value="" ${st === "" ? "selected" : ""}>mind</option><option value="nyitott" ${st === "nyitott" ? "selected" : ""}>nyitott</option><option value="lezart" ${st === "lezart" ? "selected" : ""}>lezárt</option></select></label>
+      <label>Ettől<input type="date" name="from" value="${esc(q.get("from") || "")}"></label>
+      <label>Eddig<input type="date" name="to" value="${esc(q.get("to") || "")}"></label>
+      <button class="primary" type="submit">Szűrés</button>
+    </form>
+    ${
+      list.length
+        ? `<section class="card"><table><thead><tr><th>Időpont</th><th>Fajta</th><th>Hol, mi</th><th>Rögzítette</th><th>Felelős, határidő</th><th>Állapot</th></tr></thead><tbody>${list
+            .map(
+              (r) => `<tr><td><a href="#/bo/jelentesek?id=${r.id}">${fmtDateTime(r.occurred_at)}</a>${r.backdated ? `<br><span class="muted small">utólag rögzítve</span>` : ""}</td>
+              <td>${esc(r.label)}${r.repeat_count > 1 ? `<br><span class="repeat">ismétlődő: ${r.repeat_count}× 90 napon belül</span>` : ""}</td>
+              <td>${r.location ? `<b>${esc(r.location)}</b><br>` : ""}<span class="small">${esc(String(r.description).slice(0, 140))}</span>${r.photos ? ` <span class="muted small">· ${r.photos} csatolmány</span>` : ""}</td>
+              <td>${esc(r.created_by_name)}</td>
+              <td>${esc(r.responsible_name || "–")}${r.due_date ? `<br><span class="${r.status === "nyitott" && r.due_date < localDay() ? "repeat" : "muted small"}">${esc(r.due_date)}</span>` : ""}</td>
+              <td><span class="pill ${r.status === "nyitott" ? "esedekes" : "kesz"}">${r.status === "nyitott" ? "nyitott" : "lezárt"}</span></td></tr>`,
+            )
+            .join("")}</tbody></table></section>`
+        : `<p class="muted">Nincs találat.</p>`
+    }`;
+  main.querySelector("#if").onsubmit = (e) => {
+    e.preventDefault();
+    const p = new URLSearchParams([...new FormData(e.target)].filter(([k, v]) => v || k === "status"));
+    go(`#/bo/jelentesek?${p}`);
+  };
+}
+
+async function incidentDetail(main, id) {
+  const [v, people] = await Promise.all([api(`/api/incidents/${id}`), api("/api/admin/users")]);
+  const open = v.status === "nyitott";
+  main.innerHTML = `
+    <p><a href="#/bo/jelentesek">← Jelentések</a></p>
+    <div class="row-between"><h1>${esc(v.label)}</h1><a class="button auto" href="/api/incidents/${v.id}/pdf" target="_blank" rel="noopener">PDF</a></div>
+    <section class="card">
+      <div class="grid2">
+        <div>
+          <p><span class="muted">Időpont:</span> ${fmtDateTime(v.occurredAt)}${v.backdated ? ` <span class="pill warn">utólag rögzítve: ${fmtDateTime(v.createdAt)}</span>` : ""}</p>
+          <p><span class="muted">Hol:</span> ${esc(v.location || "–")}</p>
+          <p><span class="muted">Mi történt:</span> ${esc(v.description)}</p>
+          ${v.fieldList.map((f) => `<p><span class="muted">${esc(f.label)}:</span> ${esc(f.value)}</p>`).join("")}
+        </div>
+        <div>
+          <p><span class="muted">Rögzítette:</span> <b>${esc(v.createdBy.name)}</b>, ${fmtDateTime(v.createdAt)}</p>
+          <p><span class="muted">Tanúk, érintettek:</span> ${esc(v.witnesses || "–")}</p>
+          <p><span class="muted">Azonnali intézkedés:</span> ${esc(v.immediateAction || "–")}</p>
+          ${v.damageEstimate !== null ? `<p><span class="muted">Becsült kár:</span> ${new Intl.NumberFormat("hu-HU").format(v.damageEstimate)} Ft</p>` : ""}
+          ${v.notifyStatus ? `<p class="small"><span class="muted">Az ügyvezető értesítése:</span> ${esc({ elkuldve: "e-mail elküldve", nincs_beallitva: "az e-mail küldés nincs beállítva" }[v.notifyStatus] || v.notifyStatus)}</p>` : ""}
+        </div>
+      </div>
+      ${photoStrip(v.photos)}
+    </section>
+    <form id="inv" class="card">
+      <h2>Kivizsgálás</h2>
+      ${
+        open
+          ? `<label>Ok</label><textarea name="cause" rows="2">${esc(v.cause || "")}</textarea>
+             <label>Intézkedés</label><textarea name="measure" rows="2">${esc(v.measure || "")}</textarea>
+             <div class="filters"><label>Felelős<select name="responsibleId"><option value="">–</option>${people.map((p) => `<option value="${p.id}" ${v.responsible?.id === p.id ? "selected" : ""}>${esc(p.displayName)}</option>`).join("")}</select></label>
+             <label>Határidő<input type="date" name="dueDate" value="${esc(v.dueDate || "")}"></label></div>
+             <div class="inline-actions"><button class="secondary auto" name="save" value="1">Mentés</button><button class="primary auto" name="close" value="1">Lezárás</button></div>`
+          : `<p><span class="muted">Ok:</span> ${esc(v.cause)}</p><p><span class="muted">Intézkedés:</span> ${esc(v.measure)}</p>
+             <p><span class="muted">Felelős, határidő:</span> ${esc([v.responsible?.name, v.dueDate].filter(Boolean).join(", ") || "–")}</p>
+             <p class="muted small">Lezárta: ${esc(v.closed?.name || "")}, ${fmtDateTime(v.closed?.at)}. Lezárt jelentés nem módosítható, csak kiegészíthető.</p>`
+      }
+    </form>
+    <section class="card">
+      <h2>Kiegészítések</h2>
+      ${v.additions.map((x) => `<p><b>${esc(x.author)}</b> <span class="muted small">${fmtDateTime(x.created_at)}</span><br>${esc(x.text)}</p>${photoStrip(x.photos)}`).join("") || `<p class="muted">Nincs.</p>`}
+      <form id="add"><textarea name="text" rows="2" placeholder="Kiegészítés"></textarea><button class="secondary auto" type="submit">Hozzáadás</button></form>
+    </section>`;
+  const inv = main.querySelector("#inv");
+  if (open)
+    inv.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = { cause: inv.cause.value, measure: inv.measure.value, responsibleId: inv.responsibleId.value || null, dueDate: inv.dueDate.value || null };
+      try {
+        await api(`/api/incidents/${id}`, { method: "PATCH", body });
+        if (e.submitter?.name === "close") {
+          await api(`/api/incidents/${id}/close`, { body: {} });
+          toast("Jelentés lezárva.");
+        } else toast("Mentve.");
+        incidentDetail(main, id);
+      } catch (ex) {
+        toast(ex.message, "bad");
+      }
+    };
+  main.querySelector("#add").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/incidents/${id}/additions`, { body: { text: e.target.text.value } });
+      incidentDetail(main, id);
+    } catch (ex) {
+      toast(ex.message, "bad");
+    }
+  };
 }
 
 function isoWeekday(day) {
@@ -969,7 +1157,7 @@ async function pageSettings(main) {
 
 // ---------------- Változásnapló ----------------
 
-const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", checklist: "ellenőrző lista", checklist_item: "listatétel", checklist_run: "listakitöltés", keg_change: "hordócsere", scrap_report: "selejtezési jegyzőkönyv", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
+const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", checklist: "ellenőrző lista", checklist_item: "listatétel", checklist_run: "listakitöltés", keg_change: "hordócsere", scrap_report: "selejtezési jegyzőkönyv", journal_post: "e-napló-bejegyzés", incident_report: "jelentés", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
 
 async function pageChangelog(main) {
   const entity = new URLSearchParams(location.hash.split("?")[1] || "").get("entity") || "";

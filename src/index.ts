@@ -12,6 +12,9 @@ import { reports } from "./routes/reports";
 import { lists } from "./routes/lists";
 import { adminLists } from "./routes/admin-lists";
 import { scrap } from "./routes/scrap";
+import { files } from "./routes/files";
+import { journal } from "./routes/journal";
+import { incidents } from "./routes/incidents";
 
 const app = new Hono<AppEnv>();
 
@@ -56,6 +59,9 @@ api.route("/shift", shift);
 api.route("/fridge", fridge);
 api.route("/deviations", deviations);
 api.route("/scrap", scrap);
+api.route("/files", files);
+api.route("/journal", journal);
+api.route("/incidents", incidents);
 api.route("/admin/lists", adminLists);
 api.route("/admin", admin);
 api.route("/reports", reports);

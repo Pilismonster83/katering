@@ -25,6 +25,7 @@
   ],
   // Később (2–4. ütem): percenkénti időzített futtatás a feladatokhoz és emlékeztetőkhöz.
   // "triggers": { "crons": ["* * * * *"] },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "katering-fajlok" }],
   "vars": {
     "APP_URL": "https://www.katering.mtb.group",
     // MTB-s Entra tenant (ugyanaz, mint az MTB One-nál)
@@ -49,6 +50,7 @@
           "migrations_dir": "migrations"
         }
       ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "katering-teszt-fajlok" }],
       "vars": {
         // Csak a https-t vizsgálja (biztonságos süti); a Microsoft-belépéshez a valódi workers.dev cím kell.
         "APP_URL": "https://katering-teszt.workers.dev",

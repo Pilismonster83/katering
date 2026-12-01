@@ -2,6 +2,7 @@
 import { $app, api, enqueue, esc, fmtC, fmtDate, fmtTime, fmtDateTime, outsideLimits, parseNumber, sendMeasurement, toast, uuid, STATUS_LABEL, SLOT_LABEL } from "./lib.js";
 import { state, go, reloadMe, render } from "./app.js";
 import { pendingScrapCard } from "./scrap.js";
+import { unseenCard, bindUnseen } from "./journal.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -10,13 +11,14 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday() {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap;
+  let shiftInfo, today, board, pendingScrap, unseen;
   try {
-    [shiftInfo, today, board, pendingScrap] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
       api("/api/scrap/pending").catch(() => []),
+      api("/api/journal/unseen").catch(() => []),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -82,6 +84,7 @@ export async function renderToday() {
   $app.innerHTML = `
     <h1 class="page-title">Mai teendőim</h1>
     ${shiftCard}
+    ${unseenCard(unseen)}
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
     ${
@@ -104,6 +107,12 @@ export async function renderToday() {
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>
       <a class="button" href="#/m/elteresek">Eltérések listája</a>
       <a class="button" href="#/m/selejt/uj">Selejtezési jegyzőkönyv</a>
+    </section>
+    <section class="card">
+      <h2>Jelentés és e-napló</h2>
+      <a class="button" href="#/m/jelentes/uj">Jelentés: hiba, kár, baleset, panasz</a>
+      <a class="button" href="#/m/jelentesek">${state.me.isLeader ? "Jelentések" : "Jelentéseim"}</a>
+      <a class="button" href="#/m/naplo">E-napló</a>
     </section>
     <div id="sheet"></div>`;
 
@@ -129,6 +138,7 @@ export async function renderToday() {
       b.onclick = () => openMeasureSheet(e, today);
     }
     bindTasks(board, today);
+    bindUnseen(unseen, renderToday);
   }
 }
 
@@ -141,6 +151,7 @@ const periodEnd = (t) => fmtDate(new Date(Date.parse(t.lateAt) - 12 * 3600e3).to
 
 function taskTime(t) {
   if (t.state === "kesz") return "kész";
+  if (t.type === "teendo") return t.state === "kesik" ? `késik (${t.due})` : t.state === "esedekes" ? "ma esedékes" : `${t.due}-ig`;
   if (!t.daily && t.type === "lista" && t.lateAt) return t.state === "kesik" ? `ma a határidő (${periodEnd(t)})` : `${periodEnd(t)}-ig`;
   if (t.state === "kesik") return t.lateAt ? `késik (${fmtTime(t.lateAt)} óta)` : "késik";
   if (t.state === "var") return t.dueAt ? `${fmtTime(t.dueAt)}-tól` : "később";
@@ -148,6 +159,7 @@ function taskTime(t) {
 }
 
 function taskHref(t) {
+  if (t.type === "teendo") return `#/m/naplo/${t.postId}`;
   if (t.type === "lista") {
     const q = new URLSearchParams({ cl: t.checklistId, p: t.period });
     if (t.trigger) q.set("t", t.trigger);
@@ -160,13 +172,24 @@ function taskHref(t) {
 function tasksCard(board) {
   const both = board.areas.length > 1;
   const visible = board.tasks.filter((t) => !(t.type === "ellenorzes" && t.completedBy === board.me));
-  const open = visible.filter((t) => t.state !== "kesz");
+  const journal = (board.journalTasks || []).map((j) => ({
+    key: `teendo:${j.postId}`,
+    type: "teendo",
+    area: null,
+    title: "Teendő az e-naplóból",
+    detail: j.text,
+    postId: j.postId,
+    due: j.due,
+    state: j.late ? "kesik" : j.dueToday ? "esedekes" : "var",
+  }));
+  const rank = { kesik: 0, esedekes: 1, var: 2 };
+  const open = [...visible.filter((t) => t.state !== "kesz"), ...journal].sort((a, b) => rank[a.state] - rank[b.state]);
   const done = visible.filter((t) => t.state === "kesz");
   const row = (t) => {
     const href = taskHref(t);
     const prog = t.progress && t.state !== "kesz" && t.type === "lista" && t.progress.done ? ` · ${t.progress.done}/${t.progress.total}` : "";
     const inner = `
-      <span class="task-main"><b>${esc(t.title)}</b>${both ? ` <span class="muted small">· ${AREA_LABEL[t.area]}</span>` : ""}
+      <span class="task-main"><b>${esc(t.title)}</b>${both && t.area ? ` <span class="muted small">· ${AREA_LABEL[t.area]}</span>` : ""}
         ${t.detail || prog ? `<br><span class="muted small">${esc(t.detail || "")}${prog}</span>` : ""}</span>
       <span class="pill ${t.state}">${esc(taskTime(t))}</span>`;
     if (href) return `<a class="task-row ${t.state}" href="${href}">${inner}</a>`;
