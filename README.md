@@ -44,6 +44,23 @@ Később: percenkénti időzített futtatás (feladatok, emlékeztetők), web pu
 4. **Induló adatok:** a migráció felveszi a Kiskopár Bisztrót, az induló személyeket (Széles Ákos szuperadmin) és a berendezéseket. A dolgozók első jelszavát az admin adja ki a Jogosultságok lapon.
 5. **Telepítés:** `npm run deploy`. A `www.katering.mtb.group` Custom Domain akkor jön létre, ha az `mtb.group` zóna ugyanabban a Cloudflare-fiókban van.
 
+## Tesztpéldány (kipróbáláshoz)
+
+Külön Worker (`katering-teszt`) és külön D1 (`katering-teszt`), `workers.dev` címen; az éles adatokhoz nem nyúl. Belépés jelszavas próbafiókokkal (Microsoft-belépés itt nincs bekötve).
+
+```bash
+npm install
+npx wrangler login                       # böngészőben a cégcsoport Cloudflare-fiókjával
+npx wrangler d1 create katering-teszt    # a kapott azonosító a wrangler.jsonc → env.teszt → database_id mezőbe
+npm run teszt:migrate
+npm run teszt:deploy                     # a végén kiírja a https://katering-teszt.<…>.workers.dev címet
+npm run teszt:fiokok                     # próbafiókok véletlen jelszóval, csak a saját gépen jelennek meg
+```
+
+GitHubról is telepíthető (helyi Node.js nélkül): a repó titkai közé kell a `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, D1: Edit jogosultsággal) és a `CLOUDFLARE_ACCOUNT_ID`, utána a `teszt-peldany` ágra pusholás indítja a `.github/workflows/teszt-telepites.yml` folyamatot. A próbafiókok jelszava ilyenkor a futás összegzésében jelenik meg, és első belépéskor cserélni kell. Új próbafiók-jelszavakat az a push kér, amelynek commit üzenetében szerepel a `[fiokok]` jelölés; a többi push csak frissíti a kódot és az adatbázis-sémát.
+
+Próbafiókok: `tesztadmin` (szuperadmin, mobilon is dolgozhat), `farkas.nikolett` (pultos + szakács), `kotyuk.beatrix` (szakács), `thuma.zsofia` (pultos). A `teszt:fiokok` újrafuttatva új jelszavakat ad. Törlés: `npx wrangler delete --env teszt` és `npx wrangler d1 delete katering-teszt`.
+
 ## Helyi fejlesztés
 
 ```bash
