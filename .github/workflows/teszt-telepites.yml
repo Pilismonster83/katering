@@ -58,14 +58,22 @@ jobs:
         if: ${{ inputs.fiokok || contains(github.event.head_commit.message, '[fiokok]') }}
         env:
           TESZT_ELSO_CSERE: "1"
-        run: npm run teszt:fiokok > /dev/null
-      - name: Cím
+        run: npm run teszt:fiokok 2>> ci.log > /dev/null
+      - name: Cím és elérhetőség
         run: |
+          exec > >(tee -a ci.log) 2>&1
           url=$(grep -oE 'https://katering-teszt\.[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "Teszt cím: $url"
           echo "### Teszt cím: $url" >> "$GITHUB_STEP_SUMMARY"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 200
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/me")" = 401
+          # Új workers.dev aldomainnél a cím pár percig még nem él.
+          for i in $(seq 1 30); do
+            a=$(curl -s -o /dev/null -w '%{http_code}' "$url/" || true)
+            b=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/me" || true)
+            echo "próba $i: / → $a, /api/me → $b"
+            [ "$a" = 200 ] && [ "$b" = 401 ] && exit 0
+            sleep 10
+          done
+          exit 1
       - name: Hibanapló (annotációként, hogy a futás oldala nélkül is olvasható legyen)
         if: failure()
         run: |
