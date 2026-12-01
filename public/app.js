@@ -44,28 +44,93 @@ function canWork(me) {
   return me.workRoles.length > 0 || me.isAdmin;
 }
 
+// Menüikonok (egyszerű vonalas SVG; a stíluslap színezi).
+const ICON = {
+  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  book: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+};
+const icon = (k) => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const initials = (n) => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+
+/** Egységváltás: a választás sütiben marad (a képek és az értesítések is ehhez az egységhez tartoznak). */
+function setUnit(id) {
+  document.cookie = `katering_unit=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+}
+
+function renderBrand() {
+  const me = state.me;
+  const u = me.unit;
+  const many = (me.units || []).length > 1;
+  const brand = document.getElementById("brand");
+  brand.innerHTML = `
+    <a href="#/" class="brand" id="home" title="Kezdőoldal">
+      <span class="wordmark">Katering</span>
+      <span class="unit">${u.logo ? `<img class="unit-logo" src="${esc(u.logo)}" alt="${esc(u.name)}">` : ""}<span class="unit-name" ${u.logo ? "hidden" : ""}>${esc(u.name)}</span></span>
+    </a>
+    ${many ? `<button class="unit-switch" id="unitsw" aria-haspopup="true" aria-expanded="false" title="Egység váltása">▾</button><div class="unit-menu" id="unitmenu" hidden>${me.units
+      .map((x) => `<button data-unit="${esc(x.id)}" class="${x.id === u.id ? "current" : ""}">${esc(x.name)}${x.id === u.id ? " ✓" : ""}</button>`)
+      .join("")}</div>` : ""}`;
+  // Ha a logó nem töltődik be, az egység neve látszik.
+  const img = brand.querySelector(".unit-logo");
+  img?.addEventListener("error", () => {
+    img.remove();
+    brand.querySelector(".unit-name").hidden = false;
+  });
+  // A kezdőoldalra visz akkor is, ha már ott vagyunk (frissít).
+  document.getElementById("home").onclick = (e) => {
+    e.preventDefault();
+    go("#/");
+  };
+  const sw = document.getElementById("unitsw");
+  if (sw) {
+    const menu = document.getElementById("unitmenu");
+    sw.onclick = (e) => {
+      e.stopPropagation();
+      menu.hidden = !menu.hidden;
+      sw.setAttribute("aria-expanded", String(!menu.hidden));
+    };
+    document.addEventListener("click", () => (menu.hidden = true), { once: true });
+    for (const b of menu.querySelectorAll("[data-unit]"))
+      b.onclick = async () => {
+        if (b.dataset.unit === u.id) return (menu.hidden = true);
+        setUnit(b.dataset.unit);
+        await reloadMe();
+        location.hash = "#/";
+        render();
+      };
+  }
+}
+
 function renderNav(route) {
   const me = state.me;
   if (!me) {
     $topbar.hidden = true;
+    document.body.classList.remove("has-tabs");
     return;
   }
   $topbar.hidden = false;
+  document.body.classList.add("has-tabs");
+  renderBrand();
   const links = [];
-  if (canWork(me)) links.push(["#/", "Mai teendőim"]);
-  links.push(["#/m/naplo", "E-napló"]);
-  if (canWork(me)) links.push(["#/m/beosztas", "Beosztás"]);
-  links.push(["#/m/ertesitesek", "Értesítések"]);
-  if (me.isLeader) links.push(["#/bo", "Backoffice"]);
-  links.push(["#/fiok", "Fiókom"]);
-  $nav.innerHTML =
-    links
-      .map(([h, t]) => {
-        const own = ["#/m/naplo", "#/m/beosztas", "#/m/ertesitesek"];
-        const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !own.some((o) => route.startsWith(o))) : route.startsWith(h);
-        return `<a href="${h}" class="${active ? "active" : ""}">${t}${h === "#/m/ertesitesek" ? ` <span id="unread" class="count" hidden></span>` : ""}</a>`;
-      })
-      .join("") + `<span id="outbox" class="badge warn" hidden></span>`;
+  if (canWork(me)) links.push(["#/", "Mai teendőim", "Mai", "home"]);
+  links.push(["#/m/naplo", "E-napló", "E-napló", "book"]);
+  if (canWork(me)) links.push(["#/m/beosztas", "Beosztás", "Beosztás", "cal"]);
+  links.push(["#/m/ertesitesek", "Értesítések", "Értesítés", "bell"]);
+  if (me.isLeader) links.push(["#/bo", "Backoffice", "Backoffice", "grid"]);
+  const own = ["#/m/naplo", "#/m/beosztas", "#/m/ertesitesek"];
+  $nav.innerHTML = links
+    .map(([h, t, short, ic]) => {
+      const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !own.some((o) => route.startsWith(o))) : route.startsWith(h);
+      return `<a href="${h}" class="${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""}>${icon(ic)}<span class="lbl-long">${t}</span><span class="lbl-short">${short}</span>${
+        h === "#/m/ertesitesek" ? `<span id="unread" class="count" hidden></span>` : ""
+      }</a>`;
+    })
+    .join("");
+  document.getElementById("topright").innerHTML = `<span id="outbox" class="badge warn" hidden></span>
+    <a href="#/fiok" class="avatar ${route === "#/fiok" ? "active" : ""}" title="Fiókom: ${esc(me.user.displayName)}">${esc(initials(me.user.displayName))}</a>`;
   renderNavBadge();
   refreshUnread();
 }
