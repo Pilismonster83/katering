@@ -3,6 +3,7 @@
 import { $app, api, enqueue, esc, fmtDate, fmtDateTime, fmtTime, toast, uuid } from "./lib.js";
 import { go } from "./app.js";
 import { photoPicker, photoStrip } from "./photos.js";
+import { whatIfButton, bindWhatIf } from "./knowledge.js";
 
 let META = null;
 const meta = async (fresh = false) => (fresh || !META ? (META = await api("/api/haccp/meta")) : META);
@@ -207,6 +208,7 @@ export async function renderHaccpForm(route) {
     <h1 class="page-title">${KIND_ICON[kind]} ${esc(def.title)}</h1>
     ${orig ? `<p class="muted">Javítás – az eredeti bejegyzés (${fmtDateTime(orig.occurredAt)}) látható marad.</p>` : ""}
     <p class="hc-rule">${esc(def.rule)} <span class="muted small">(${esc(def.form)})</span></p>
+    <div class="kb-whatif-row">${whatIfButton(kind)}</div>
     <form id="hf" class="card" novalidate>
       ${def.fields.map((f) => fieldHtml(f, d[f.key], opts)).join("")}
       ${orig ? "" : `<label for="occ">${esc(def.timeLabel)}</label><input type="datetime-local" id="occ" name="occurredAt" value="${localInput()}"><span class="muted small">Ha most történt, hagyd így. Utólag 48 órán belül rögzíthető.</span>`}
@@ -218,6 +220,7 @@ export async function renderHaccpForm(route) {
     </form>
     <a href="${orig ? `#/m/haccp/${orig.id}` : "#/m/haccp"}">← Vissza</a>`;
   const form = document.getElementById("hf");
+  bindWhatIf($app);
   bindShowIf(form);
   const phBox = form.querySelector("[data-photos] .ph");
   const photos = phBox ? photoPicker(phBox, { max: 4 }) : null;

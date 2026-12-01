@@ -7,6 +7,7 @@ import { notifTodoCard, bindNotifTodo, pushSetup } from "./notifs.js";
 import { rosterCard } from "./roster.js";
 import { haccpCard } from "./haccp.js";
 import { cashCard, bindCashCard } from "./cash.js";
+import { pendingAckCard, whatIfButton, openWhatIf } from "./knowledge.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -15,9 +16,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -27,6 +28,7 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/roster/my").catch(() => null),
       api("/api/haccp/open").catch(() => null),
       api("/api/cash/today/mine").catch(() => null),
+      api("/api/knowledge/pending").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -105,6 +107,7 @@ export async function renderToday({ openEq = null } = {}) {
     ${notifTodoCard(notifs)}
     ${rosterCard(myRoster)}
     ${unseenCard(unseen)}
+    ${pendingAckCard(kbPending)}
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
     ${cashCard(cashToday)}
@@ -452,7 +455,7 @@ function openMeasureSheet(e, today) {
     <div class="sheet-backdrop"></div>
     <section class="sheet" role="dialog" aria-label="${esc(q.code)} mérése">
       <div class="row-between"><h2>${esc(q.code)} · ${esc(q.name || "")}</h2><button class="icon" id="x" aria-label="Bezárás">✕</button></div>
-      <p class="muted small">${q.contents ? esc(q.contents) + " · " : ""}határérték: <b>${esc(q.limitText)}</b></p>
+      <p class="muted small">${q.contents ? esc(q.contents) + " · " : ""}határérték: <b>${esc(q.limitText)}</b> · <button type="button" class="link" id="kbw">Mi a teendő, ha…?</button></p>
       <form id="mf">
         <div class="seg">
           ${["nyitas", "zaras", "ujrameres"].map((s) => `<label><input type="radio" name="slot" value="${s}" ${s === defSlot ? "checked" : ""}><span>${SLOT_LABEL[s]}</span></label>`).join("")}
@@ -470,6 +473,7 @@ function openMeasureSheet(e, today) {
   const close = () => (sheet.innerHTML = "");
   sheet.querySelector("#x").onclick = close;
   sheet.querySelector(".sheet-backdrop").onclick = close;
+  sheet.querySelector("#kbw").onclick = () => openWhatIf("huto");
   const sign = sheet.querySelector("#sign");
   sign.onclick = () => (sign.textContent = sign.textContent === "−" ? "+" : "−");
   const val = sheet.querySelector("#val");
@@ -494,7 +498,9 @@ function openMeasureSheet(e, today) {
         <label>Mit tettél? (kötelező)</label>
         <textarea name="action" rows="3" required></textarea>
         <p class="muted small">Mentéskor az eltérésnaplóba (M11) automatikusan bekerül.</p>
+        ${whatIfButton("huto")}
       </div>`;
+    box.querySelector("[data-whatif]").onclick = () => openWhatIf("huto");
     box.querySelector("textarea").focus();
   };
 

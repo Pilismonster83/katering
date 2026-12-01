@@ -7,6 +7,7 @@ import { pageRoster, pageRosterMonth, pageRosterReport } from "./roster.js";
 import { pageMessages } from "./notifs.js";
 import { entryHtml, dueText } from "./haccp.js";
 import { pageCash } from "./cash.js";
+import { pageKnowledgeAdmin, pageDishesAdmin } from "./knowledge.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -20,6 +21,8 @@ const PAGES = [
   ["#/bo/beosztas", "Beosztás", "admin"],
   ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
   ["#/bo/kassza", "Kasszazárások", "cash"],
+  ["#/bo/tudastar", "Tudástár", "admin"],
+  ["#/bo/etelek", "Ételek, allergének", "admin"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
@@ -80,6 +83,8 @@ export async function renderBackoffice(route) {
     "#/bo/beosztas/honap": (m) => pageRosterMonth(m, route),
     "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
     "#/bo/uzenetek": pageMessages,
+    "#/bo/tudastar": (m) => pageKnowledgeAdmin(m, route),
+    "#/bo/etelek": (m) => pageDishesAdmin(m, route),
     "#/bo/qr": (m) => pageQr(m, route),
   };
   const h = handlers[page] || pageToday;
@@ -1124,6 +1129,7 @@ async function pageSettings(main) {
         <label>Szakács kezdése nyitás előtt (perc)<input type="number" name="szakacs_kezdes_perc_nyitas_elott" min="0" max="240" value="${s.szakacs_kezdes_perc_nyitas_elott ?? 60}"></label>
         <label>Hiányzó kezdés jelzése a vezetőnek (perc a beosztott kezdés után)<input type="number" name="hianyzo_kezdes_perc" min="1" max="240" value="${s.hianyzo_kezdes_perc ?? 15}"></label>
         <label>Váltó a kasszában zárás után (Ft)<input type="number" name="kassza_valto" min="0" max="1000000" step="1000" value="${s.kassza_valto ?? 50000}"></label>
+        <label>Különleges ital árküszöbe (Ft; efölött az ital kártyát kér)<input type="number" name="kulonleges_ital_arkuszob" min="0" max="1000000" step="100" value="${s.kulonleges_ital_arkuszob ?? 2500}"></label>
         <label>Ottfelejtett műszak emlékeztető zárás után (óra)<input type="number" name="ottfelejtett_muszak_ora_zaras_utan" min="1" max="24" value="${s.ottfelejtett_muszak_ora_zaras_utan ?? 3}"></label>
         <label class="chk"><input type="checkbox" name="reakcioido_kimutatas" ${s.reakcioido_kimutatas ? "checked" : ""}> Reakcióidő-kimutatás (bekapcsolás előtt a dolgozókat írásban tájékoztatni kell)</label>
       </div>
@@ -1190,6 +1196,7 @@ async function pageSettings(main) {
       szakacs_kezdes_perc_nyitas_elott: Number(f.szakacs_kezdes_perc_nyitas_elott.value),
       hianyzo_kezdes_perc: Number(f.hianyzo_kezdes_perc.value),
       kassza_valto: Number(f.kassza_valto.value),
+      kulonleges_ital_arkuszob: Number(f.kulonleges_ital_arkuszob.value),
       ottfelejtett_muszak_ora_zaras_utan: Number(f.ottfelejtett_muszak_ora_zaras_utan.value),
       reakcioido_kimutatas: f.reakcioido_kimutatas.checked,
     };

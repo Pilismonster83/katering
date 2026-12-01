@@ -229,19 +229,35 @@ export const LOG_DEFS: Record<LogKind, LogDef> = {
     title: "Áruátvétel",
     form: "11. fejezet",
     area: "barki",
-    rule: "Hűtött áru legfeljebb 5 °C, fagyasztott legfeljebb −18 °C (két csomag közé tett maghőmérővel). Sérült, lejárt, nem megfelelő hőfokú árut nem veszünk át.",
+    rule: "Hűtött áru legfeljebb +5 °C, friss hús +7 °C, baromfi és előkészített hús +4 °C, darált hús és friss hal +2 °C, fagyasztott −15 °C (két csomag közé tett maghőmérővel). Okmány nélküli, sérült, lejárt, nem megfelelő hőfokú árut nem veszünk át.",
     timeLabel: "Átvétel ideje",
     titleKey: "beszallito",
     fields: [
       { key: "beszallito", label: "Beszállító", type: "text", required: true },
       { key: "bizonylat", label: "Szállítólevél vagy számla száma", type: "text" },
       { key: "aru", label: "Áru", type: "text", hint: "röviden, pl. hús, tejtermék, zöldség" },
-      { key: "jelleg", label: "Hőmérséklet szerint", type: "select", required: true, options: { hutott: "Hűtött", fagyasztott: "Fagyasztott", szaraz: "Száraz, nem hűtött" } },
+      { key: "jelleg", label: "Hőmérséklet szerint", type: "select", required: true, options: {
+          hutott: "Hűtött áru általában (tejtermék, felvágott, kész saláta) · ≤ 5 °C",
+          friss_hus: "Friss hús · ≤ 7 °C",
+          baromfi: "Baromfi, előkészített hús (húspogácsa) · ≤ 4 °C",
+          daralt_hal: "Darált hús, friss hal · ≤ 2 °C",
+          fagyasztott: "Fagyasztott áru · ≤ −15 °C, kemény",
+          szaraz: "Száraz, nem hűtött",
+        } },
       { key: "mert_c", label: "Mért hőmérséklet", type: "number", unit: "°C", min: -40, max: 40, step: 0.1, showIf: { key: "jelleg", value: "szaraz", not: true }, required: true },
       { key: "foto", label: "Fénykép a szállítólevélről", type: "photos" },
       { key: "megfelelt", label: "Megfelelt? (csomagolás, lejárat, minőség)", type: "select", required: true, options: YES_NO },
     ],
   },
+};
+
+/** Áruátvétel: átvehető legmagasabb hőmérséklet (HACCP-ER-01, 11. fejezet). */
+export const RECEIPT_LIMITS: Record<string, { label: string; max: number }> = {
+  hutott: { label: "Hűtött áru", max: 5 },
+  friss_hus: { label: "Friss hús", max: 7 },
+  baromfi: { label: "Baromfi, előkészített hús", max: 4 },
+  daralt_hal: { label: "Darált hús, friss hal", max: 2 },
+  fagyasztott: { label: "Fagyasztott áru", max: -15 },
 };
 
 const H = 3600_000;
@@ -449,13 +465,10 @@ export function evaluateLog(kind: LogKind, d: Record<string, unknown>, at: Date,
     }
     case "aruatvetel": {
       const c = num("mert_c");
-      if (d.jelleg === "hutott" && c > 5) {
+      const lim = RECEIPT_LIMITS[String(d.jelleg)];
+      if (lim && c > lim.max) {
         r.status = "elteres";
-        r.problems.push(`Hűtött áru ${fmt(c)} °C (legfeljebb 5 °C)`);
-      }
-      if (d.jelleg === "fagyasztott" && c > -18) {
-        r.status = "elteres";
-        r.problems.push(`Fagyasztott áru ${fmt(c)} °C (legfeljebb −18 °C)`);
+        r.problems.push(`${lim.label} ${fmt(c)} °C (legfeljebb ${fmt(lim.max).replace("-", "−")} °C)`);
       }
       if (d.megfelelt === "nem") {
         r.status = "elteres";

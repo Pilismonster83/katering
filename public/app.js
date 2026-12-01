@@ -9,6 +9,7 @@ import { renderRosterMobile } from "./roster.js";
 import { renderNotifications, pushSetup } from "./notifs.js";
 import { renderHaccpHome, renderHaccpForm, renderHaccpEntry } from "./haccp.js";
 import { renderCashList, renderCashForm } from "./cash.js";
+import { renderKnowledge, renderKnowledgeCard, renderProduct } from "./knowledge.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -62,6 +63,7 @@ const ICON = {
   book: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
   therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
 };
@@ -131,10 +133,11 @@ function renderNav(route) {
   if (canWork(me)) links.push(["#/", "Mai teendőim", "Mai", "home"]);
   if (canWork(me)) links.push(["#/m/haccp", "HACCP-naplók", "HACCP", "therm"]);
   links.push(["#/m/naplo", "E-napló", "E-napló", "book"]);
+  links.push(["#/m/tudas", "Tudástár", "Tudás", "bulb"]);
   if (canWork(me)) links.push(["#/m/beosztas", "Beosztás", "Beosztás", "cal"]);
   links.push(["#/m/ertesitesek", "Értesítések", "Értesítés", "bell"]);
   if (me.isLeader) links.push(["#/bo", "Backoffice", "Backoffice", "grid"]);
-  const own = ["#/m/haccp", "#/m/naplo", "#/m/beosztas", "#/m/ertesitesek"];
+  const own = ["#/m/haccp", "#/m/naplo", "#/m/tudas", "#/m/beosztas", "#/m/ertesitesek"];
   $nav.innerHTML = links
     .map(([h, t, short, ic]) => {
       const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !own.some((o) => route.startsWith(o))) : route.startsWith(h);
@@ -205,6 +208,9 @@ export async function render() {
   if (route === "#/m/ertesitesek") return renderNotifications();
   if (route === "#/kassza") return renderCashList();
   if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
+  if (route === "#/m/tudas" || route.startsWith("#/m/tudas?")) return renderKnowledge(route);
+  if (route.startsWith("#/m/tudas/k/")) return renderKnowledgeCard(route.split("/").pop());
+  if (route.startsWith("#/m/tudas/t/")) return renderProduct(route.split("/").pop());
   if (route === "#/m/haccp") return renderHaccpHome();
   if (route.startsWith("#/m/haccp/uj/") || route.startsWith("#/m/haccp/javit/")) return renderHaccpForm(route);
   if (route.startsWith("#/m/haccp/")) return renderHaccpEntry(route.split("/").pop().split("?")[0]);

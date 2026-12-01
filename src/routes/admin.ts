@@ -222,6 +222,7 @@ const SETTING_KEYS: Record<string, (v: unknown) => boolean> = {
   pultos_kezdes_perc_nyitas_elott: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 240,
   szakacs_kezdes_perc_nyitas_elott: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 240,
   hianyzo_kezdes_perc: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 240,
+  kulonleges_ital_arkuszob: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1_000_000,
   kassza_valto: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1_000_000,
   ottfelejtett_muszak_ora_zaras_utan: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 24,
   selejt_jkv_cimzettek: (v) => Array.isArray(v) && v.length >= 1 && v.length <= 10 && v.every((x) => typeof x === "string" && EMAIL.test(x)),

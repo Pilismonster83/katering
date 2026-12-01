@@ -52,7 +52,7 @@ export async function renderNewIncident(route) {
       </section>
       <section class="card">
         <label>Rövid leírás</label>
-        <textarea name="description" rows="3" required>${esc(d.description || "")}</textarea>
+        <textarea name="description" rows="3" required>${esc(d.description || q.get("desc") || "")}</textarea>
         <label>Hol? (helyiség, berendezés)</label>
         <input name="location" value="${esc(d.location || "")}">
         <label>Mikor?</label>
