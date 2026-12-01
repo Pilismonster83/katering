@@ -342,7 +342,13 @@ incidents.get("/:id/pdf", async (c) => {
     p.section("Kiegészítések");
     for (const x of v.additions) p.field(`${x.author}, ${fmtLocal(x.created_at, tz)}`, x.text);
   }
-  const allPhotos = [...v.photos.map((ph, i) => ({ ...ph, cap: `${i + 1}. fénykép` })), ...v.additions.flatMap((x) => x.photos.map((ph) => ({ ...ph, cap: `Kiegészítés, ${x.author}` })))];
+  const all = [...v.photos.map((ph) => ({ ...ph, cap: "" })), ...v.additions.flatMap((x) => x.photos.map((ph) => ({ ...ph, cap: `Kiegészítés, ${x.author}` })))];
+  const docs = all.filter((ph) => !ph.contentType.startsWith("image/"));
+  if (docs.length) {
+    p.section("Csatolt dokumentumok");
+    for (const d of docs) p.paragraph(`${d.name || "dokumentum.pdf"}${d.cap ? ` (${d.cap})` : ""}`);
+  }
+  const allPhotos = all.filter((ph) => ph.contentType.startsWith("image/")).map((ph, i) => ({ ...ph, cap: ph.cap || `${i + 1}. fénykép` }));
   if (allPhotos.length && c.env.FILES) {
     p.section("Fényképek");
     for (const ph of allPhotos) {

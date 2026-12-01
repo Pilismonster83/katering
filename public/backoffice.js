@@ -550,7 +550,7 @@ async function pageIncidents(main) {
             .map(
               (r) => `<tr><td><a href="#/bo/jelentesek?id=${r.id}">${fmtDateTime(r.occurred_at)}</a>${r.backdated ? `<br><span class="muted small">utólag rögzítve</span>` : ""}</td>
               <td>${esc(r.label)}${r.repeat_count > 1 ? `<br><span class="repeat">ismétlődő: ${r.repeat_count}× 90 napon belül</span>` : ""}</td>
-              <td>${r.location ? `<b>${esc(r.location)}</b><br>` : ""}<span class="small">${esc(String(r.description).slice(0, 140))}</span>${r.photos ? ` <span class="muted small">· ${r.photos} fénykép</span>` : ""}</td>
+              <td>${r.location ? `<b>${esc(r.location)}</b><br>` : ""}<span class="small">${esc(String(r.description).slice(0, 140))}</span>${r.photos ? ` <span class="muted small">· ${r.photos} csatolmány</span>` : ""}</td>
               <td>${esc(r.created_by_name)}</td>
               <td>${esc(r.responsible_name || "–")}${r.due_date ? `<br><span class="${r.status === "nyitott" && r.due_date < localDay() ? "repeat" : "muted small"}">${esc(r.due_date)}</span>` : ""}</td>
               <td><span class="pill ${r.status === "nyitott" ? "esedekes" : "kesz"}">${r.status === "nyitott" ? "nyitott" : "lezárt"}</span></td></tr>`,

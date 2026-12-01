@@ -63,14 +63,14 @@ export async function renderNewIncident(route) {
         <textarea name="immediateAction" rows="2">${esc(d.immediateAction || "")}</textarea>
         <div id="dmg"><label>Becsült kár (Ft, ha tudható)</label><input name="damageEstimate" inputmode="numeric" value="${esc(d.damageEstimate || "")}"></div>
       </section>
-      <section class="card"><h2>Fényképek</h2><div id="ph"></div></section>
+      <section class="card"><h2>Fényképek, dokumentumok</h2><div id="ph"></div></section>
       <button class="primary big" type="submit">Jelentés beküldése</button>
-      <p class="muted small">A vezető azonnal látja. A szöveget a telefon megőrzi, amíg be nem küldöd; a fényképekhez internet kell.</p>
+      <p class="muted small">A vezető azonnal látja. A szöveget a telefon megőrzi, amíg be nem küldöd; a csatolmányokhoz internet kell.</p>
       <p class="error" id="jerr"></p>
     </form>
     <a href="#/">← Vissza</a>`;
   const form = document.getElementById("jf");
-  const photos = photoPicker(document.getElementById("ph"), { label: "Fénykép készítése" });
+  const photos = photoPicker(document.getElementById("ph"));
   const drawKind = () => {
     kind = form.kind.value;
     const subs = m.subtypes[kind];
