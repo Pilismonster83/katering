@@ -1,7 +1,7 @@
 # Tesztpéldány telepítése (katering-teszt, workers.dev). Az éles környezethez nem nyúl.
 # Indul: push a teszt-peldany ágra, vagy kézzel (Actions → Run workflow, ha a fájl a mainen is ott van).
 # Próbafiókok új jelszóval: kézi indításnál a „fiokok” kapcsoló, push esetén „[fiokok]” a commit üzenetben.
-# Repo-titkok: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, D1: Edit), CLOUDFLARE_ACCOUNT_ID.
+# Repo-titkok: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit), CLOUDFLARE_ACCOUNT_ID.
 name: Tesztpéldány telepítése
 
 on:
@@ -50,6 +50,23 @@ jobs:
             const ph="00000000-0000-0000-0000-000000000000";const i=s.indexOf("\"teszt\"");
             const j=s.indexOf(ph,i);if(i<0||j<0)throw new Error("helyőrző nem található");
             fs.writeFileSync(p,s.slice(0,j)+process.env.ID+s.slice(j+ph.length));'
+
+      - name: R2 fájltároló (katering-teszt-fajlok) – létrehozás, ha még nincs
+        run: |
+          exec > >(tee -a ci.log) 2>&1
+          if npx wrangler r2 bucket list 2>r2.err | grep -q 'katering-teszt-fajlok'; then
+            echo "R2 tároló megvan."
+          elif npx wrangler r2 bucket create katering-teszt-fajlok; then
+            echo "R2 tároló létrehozva."
+          else
+            # Ha az R2 nincs bekapcsolva a fiókban vagy a tokennek nincs R2-joga, fénykép nélkül telepítünk.
+            cat r2.err || true
+            echo "::warning title=R2 nincs beállítva::A fényképfeltöltés a tesztpéldányon nem működik. Kapcsold be az R2-t a Cloudflare-ben, és add a tokenhez a Workers R2 Storage: Edit jogot."
+            node -e '
+              const fs=require("fs");const p="wrangler.jsonc";let s=fs.readFileSync(p,"utf8");
+              const i=s.indexOf("\"teszt\"");const k="\"r2_buckets\": [{ \"binding\": \"FILES\", \"bucket_name\": \"katering-teszt-fajlok\" }],";
+              const j=s.indexOf(k,i);if(j<0)throw new Error("r2 sor nem található");fs.writeFileSync(p,s.slice(0,j)+s.slice(j+k.length));'
+          fi
 
       - run: npm run teszt:migrate 2>&1 | tee -a ci.log
       - name: Telepítés

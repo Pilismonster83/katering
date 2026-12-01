@@ -5,6 +5,8 @@ export interface Env {
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ENTRA_CLIENT_SECRET: string;
+  /** Fényképek és okmányok (R2). Ha nincs beállítva, a feltöltés hibát ad, a többi működik. */
+  FILES?: R2Bucket;
 }
 
 // --- Szerepek a specifikáció 2.1 pontja szerint ---

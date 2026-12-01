@@ -286,7 +286,7 @@ export function scrapMailBody(v: ScrapView, unit: UnitRow): string {
 }
 
 /** Levél küldése a feladó postafiókjából (alkalmazásengedély: Mail.Send, a postafiókra korlátozva). */
-export async function sendMail(env: Env, opts: { from: string; to: string[]; subject: string; html: string; attachment: { name: string; bytes: Uint8Array } }): Promise<void> {
+export async function sendMail(env: Env, opts: { from: string; to: string[]; subject: string; html: string; attachment?: { name: string; bytes: Uint8Array } }): Promise<void> {
   const tokenRes = await fetch(`https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/oauth2/v2.0/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -307,9 +307,9 @@ export async function sendMail(env: Env, opts: { from: string; to: string[]; sub
         subject: opts.subject,
         body: { contentType: "HTML", content: opts.html },
         toRecipients: opts.to.map((address) => ({ emailAddress: { address } })),
-        attachments: [
-          { "@odata.type": "#microsoft.graph.fileAttachment", name: opts.attachment.name, contentType: "application/pdf", contentBytes: base64(opts.attachment.bytes) },
-        ],
+        attachments: opts.attachment
+          ? [{ "@odata.type": "#microsoft.graph.fileAttachment", name: opts.attachment.name, contentType: "application/pdf", contentBytes: base64(opts.attachment.bytes) }]
+          : [],
       },
       saveToSentItems: true,
     }),

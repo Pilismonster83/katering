@@ -238,3 +238,27 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .mailbox.elkuldve { background: #e3f2e5; }
 a.button.auto { width: auto; display: inline-block; margin-top: 0; padding: 10px 16px; }
 .inline-actions button.auto { margin-top: 0; }
+
+/* 3. ütem: fényképek, e-napló, jelentések */
+.photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.thumb { position: relative; display: block; width: 88px; height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #f0f0ee; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb.pending { opacity: .5; }
+.thumb button.icon { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border-radius: 999px; font-size: .8rem; padding: 2px 6px; }
+label.photo-btn { cursor: pointer; }
+.post { padding: 14px 16px; }
+.post.pinned { border-left: 6px solid var(--accent); }
+.post.retracted { opacity: .6; }
+.post.esemeny { background: #fbfaf6; }
+.post-text { white-space: pre-wrap; margin: 6px 0; }
+.post-foot { align-items: center; margin-top: 6px; }
+.task-line { background: #f6f6f4; border-radius: 8px; padding: 6px 10px; font-size: .9rem; }
+.task-line.late { background: #fde7e7; }
+.task-line.done { background: #e3f2e5; }
+.pill.tag-karbantartas { background: #fff3cd; color: #7a5a00; }
+.pill.tag-keszlet { background: #e8eefc; color: #2747a0; }
+.pill.tag-esemeny { background: #fde7e7; color: var(--bad); }
+.pill.tag-atadas { background: #e3f2e5; color: var(--ok); }
+.unseen { border-left: 6px solid var(--accent); }
+.unseen .post { margin-bottom: 10px; }
+.repeat { font-size: .78rem; color: var(--bad); font-weight: 600; }
