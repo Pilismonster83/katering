@@ -49,7 +49,9 @@ deviations.get("/", async (c) => {
     args.push(a.user.id);
   }
   const { results } = await c.env.DB.prepare(
-    `SELECT d.*, r.display_name AS reported_by_name, cl.display_name AS closed_by_name
+    `SELECT d.*, r.display_name AS reported_by_name, cl.display_name AS closed_by_name,
+            (SELECT s.id FROM scrap_reports s WHERE s.deviation_id = d.id ORDER BY s.created_at LIMIT 1) AS scrap_id,
+            (SELECT s.number FROM scrap_reports s WHERE s.deviation_id = d.id ORDER BY s.created_at LIMIT 1) AS scrap_number
      FROM deviations d
      LEFT JOIN users r ON r.id = d.reported_by
      LEFT JOIN users cl ON cl.id = d.closed_by

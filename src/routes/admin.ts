@@ -213,6 +213,8 @@ admin.post("/users/:id/revoke-sessions", requireAdmin, async (c) => {
 
 // ---------------- Beállítások (admin) ----------------
 
+const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+
 const SETTING_KEYS: Record<string, (v: unknown) => boolean> = {
   ertesites_ismetles_perc: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 240,
   muszak_elotti_emlekezteto_orak: (v) => Array.isArray(v) && v.length <= 4 && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 72),
@@ -220,6 +222,8 @@ const SETTING_KEYS: Record<string, (v: unknown) => boolean> = {
   pultos_kezdes_perc_nyitas_elott: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 240,
   szakacs_kezdes_perc_nyitas_elott: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 240,
   ottfelejtett_muszak_ora_zaras_utan: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 24,
+  selejt_jkv_cimzettek: (v) => Array.isArray(v) && v.length >= 1 && v.length <= 10 && v.every((x) => typeof x === "string" && EMAIL.test(x)),
+  selejt_jkv_felado: (v) => typeof v === "string" && EMAIL.test(v),
 };
 
 admin.get("/settings", requireAdmin, async (c) => {
