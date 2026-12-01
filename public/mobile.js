@@ -9,6 +9,7 @@ import { haccpCard } from "./haccp.js";
 import { cashCard, bindCashCard } from "./cash.js";
 import { pendingAckCard, whatIfButton, openWhatIf } from "./knowledge.js";
 import { eventsCard } from "./events.js";
+import { handoverForm, pendingHandoverCard, bindPendingHandover } from "./handover.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -17,9 +18,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -31,6 +32,7 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/cash/today/mine").catch(() => null),
       api("/api/knowledge/pending").catch(() => null),
       api("/api/events/mine").catch(() => null),
+      api("/api/handover/pending").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -105,6 +107,7 @@ export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `
     <h1 class="page-title">Mai teendőim</h1>
     <div id="pushbanner"></div>
+    ${pendingHandoverCard(hoPending)}
     ${shiftCard}
     ${notifTodoCard(notifs)}
     ${rosterCard(myRoster)}
@@ -141,7 +144,6 @@ export async function renderToday({ openEq = null } = {}) {
       <a class="button" href="#/m/jelentes/uj">Jelentés: hiba, kár, baleset, panasz</a>
       <a class="button" href="#/m/jelentesek">${state.me.isLeader ? "Jelentések" : "Jelentéseim"}</a>
       <a class="button" href="#/m/naplo">E-napló</a>
-      <a class="button" href="#/rendezvenyek">Rendezvények, kitelepülések</a>
     </section>
     <div id="sheet"></div>`;
 
@@ -161,6 +163,7 @@ export async function renderToday({ openEq = null } = {}) {
   }
   bindNotifTodo(notifs, renderToday);
   bindCashCard();
+  bindPendingHandover(renderToday);
   // QR-kódról érkezett: az adott berendezés mérése nyílik meg.
   if (openEq) {
     const e = today.equipment.find((x) => x.equipment.id === openEq);
@@ -405,7 +408,8 @@ function renderSwitch(shiftInfo) {
   const box = document.getElementById("closebox");
   box.innerHTML = `<p class="muted">Váltás erre:</p><div class="big-buttons">${shiftInfo.roleOptions
     .map((o) => `<button class="secondary" data-sw='${JSON.stringify(o)}'>${esc(roleText(o))}</button>`)
-    .join("")}</div>`;
+    .join("")}<button class="link" id="swx">Mégse</button></div>`;
+  box.querySelector("#swx").onclick = () => (box.innerHTML = "");
   for (const b of box.querySelectorAll("[data-sw]")) {
     b.onclick = async () => {
       try {
@@ -419,30 +423,86 @@ function renderSwitch(shiftInfo) {
   }
 }
 
-async function renderClose(s) {
+/** Műszakzárás. Kettős szerepnél előbb választ: a szakács, a pultos vagy mindkét szerepet zárja. Pultos szerepnél kassza kell. */
+function renderClose(s) {
   const box = document.getElementById("closebox");
-  let tasks = [];
+  if (s.roles.length > 1 && !s.unclosed) {
+    box.innerHTML = `<div class="closeform"><p><b>Melyik szerepet zárod le?</b></p>
+      <div class="big-buttons">
+        ${s.roles.map((r) => `<button class="secondary" data-cr='${JSON.stringify([r])}'>${ROLE_LABEL[r]} szerep${r === "pultos" ? " (kasszazárással vagy átadással)" : ""}</button>`).join("")}
+        <button class="primary" data-cr='${JSON.stringify(s.roles)}'>Mindkettő: a műszak vége</button>
+        <button class="link" id="crx">Mégse</button>
+      </div></div>`;
+    box.querySelector("#crx").onclick = () => (box.innerHTML = "");
+    for (const b of box.querySelectorAll("[data-cr]")) b.onclick = () => closeStep(s, JSON.parse(b.dataset.cr));
+    return;
+  }
+  closeStep(s, s.roles);
+}
+
+async function closeStep(s, roles) {
+  const box = document.getElementById("closebox");
+  const partial = roles.length < s.roles.length;
+  let info = { tasks: [], cash: null };
+  box.innerHTML = `<p class="muted">Betöltés…</p>`;
   try {
-    tasks = s.unclosed ? [] : (await api("/api/shift/open-tasks")).tasks;
+    if (!s.unclosed) info = await api(`/api/shift/open-tasks?roles=${roles.join(",")}`);
   } catch {
     /* a kiszolgáló úgyis ellenőrzi */
   }
+  const tasks = info.tasks || [];
+  const cash = info.cash;
   const needNote = s.unclosed || tasks.length > 0;
+  const cashBlock = !cash
+    ? ""
+    : cash.cashStatus === "lezart"
+      ? `<p><span class="pill megfelelo">Kassza lezárva</span></p>`
+      : cash.handover
+        ? `<p><span class="pill ${cash.handover.status === "atvett" ? "megfelelo" : "warn"}">${cash.handover.status === "atvett" ? "Kassza átadva, átvették" : "Kassza átadva, átvételre vár"}</span> <a class="small" href="#/atadas/${cash.handover.id}">részletek</a></p>`
+        : `<div class="cash-need"><p><b>A pultos szerep zárása előtt a kasszát le kell zárni, vagy át kell adni a következő pultosnak.</b></p>
+            <div class="big-buttons"><button class="primary" id="cashnow">Kasszazárás most</button><button class="secondary" id="handnow">Átadom a következő pultosnak</button></div></div>`;
+  const title = partial ? `${roleText(roles)} szerep lezárása` : "Műszak lezárása";
+  // Az átadási űrlap külön űrlap, ezért a zárási űrlapon kívül áll (űrlap nem ágyazható űrlapba).
   box.innerHTML = `
+    <div class="closeform"><h3>${esc(title)}</h3>${cashBlock}<div id="hobox"></div></div>
     <form id="closeform" class="closeform">
-      ${tasks.length ? `<p><b>El nem végzett feladatok:</b></p><ul>${tasks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">Minden mai feladat kész.</p>`}
+      ${tasks.length ? `<p><b>El nem végzett feladatok:</b></p><ul>${tasks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : s.unclosed ? "" : `<p class="muted">Minden mai feladat kész.</p>`}
       ${needNote ? `<label>Indoklás / megjegyzés (kötelező)</label><textarea name="note" rows="3" required></textarea>` : `<label>Megjegyzés (nem kötelező)</label><textarea name="note" rows="2"></textarea>`}
-      <button class="primary" type="submit">Műszak lezárása</button>
+      ${partial ? `<p class="muted small">A műszakod ${esc(roleText(s.roles.filter((r) => !roles.includes(r))))} szerepben folytatódik.</p>` : ""}
+      <div class="inline-actions"><button class="primary" type="submit" ${cash && !cash.ok ? "disabled" : ""}>${esc(title)}</button><button class="secondary" type="button" id="cx">Mégse</button></div>
       <p class="error" id="cerr"></p>
     </form>`;
+  box.querySelector("#cx").onclick = () => (box.innerHTML = "");
+  box.querySelector("#cashnow")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = cash.cashId ? { id: cash.cashId } : await api("/api/cash", { body: { place: "bisztro", day: cash.day } });
+      go(`#/kassza/${r.id}`);
+    } catch (ex) {
+      box.querySelector("#cerr").textContent = ex.message;
+      e.target.disabled = false;
+    }
+  });
+  box.querySelector("#handnow")?.addEventListener("click", () => {
+    box.querySelector(".cash-need").hidden = true;
+    handoverForm(
+      box.querySelector("#hobox"),
+      () => closeStep(s, roles),
+      () => {
+        box.querySelector("#hobox").innerHTML = "";
+        box.querySelector(".cash-need").hidden = false;
+      },
+    );
+  });
   box.querySelector("#closeform").onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api("/api/shift/close", { body: { note: e.target.note.value } });
-      toast("A műszakot lezártad.");
+      const r = await api("/api/shift/close", { body: { note: e.target.note.value, roles } });
+      toast(r.status === "nyitott" ? `${roleText(roles)} szerepet lezártad; ${roleText(r.roles).toLowerCase()} szerepben folytatod.` : "A műszakot lezártad.");
       await reloadMe();
       renderToday();
     } catch (ex) {
+      if (ex.data?.code === "kassza") return closeStep(s, roles);
       box.querySelector("#cerr").textContent = ex.message;
     }
   };

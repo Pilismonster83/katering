@@ -11,6 +11,7 @@ import { renderHaccpHome, renderHaccpForm, renderHaccpEntry } from "./haccp.js";
 import { renderCashList, renderCashForm } from "./cash.js";
 import { renderKnowledge, renderKnowledgeCard, renderProduct } from "./knowledge.js";
 import { renderEventList, renderEvent } from "./events.js";
+import { renderHandover } from "./handover.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -66,6 +67,7 @@ const ICON = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
   therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -135,22 +137,72 @@ function renderNav(route) {
   if (canWork(me)) links.push(["#/m/haccp", "HACCP-naplók", "HACCP", "therm"]);
   links.push(["#/m/naplo", "E-napló", "E-napló", "book"]);
   links.push(["#/m/tudas", "Tudástár", "Tudás", "bulb"]);
+  if (canWork(me)) links.push(["#/rendezveny", "Rendezvények", "Esemény", "flag"]);
   if (canWork(me)) links.push(["#/m/beosztas", "Beosztás", "Beosztás", "cal"]);
   links.push(["#/m/ertesitesek", "Értesítések", "Értesítés", "bell"]);
-  if (me.isLeader) links.push(["#/bo", "Backoffice", "Backoffice", "grid"]);
+  // A backoffice a széles képernyőn menüpont; telefonon a fejlécben ikon, hogy az alsó fülsorban elférjen a többi.
+  if (me.isLeader) links.push(["#/bo", "Backoffice", "Backoffice", "grid", "wide-only"]);
   const own = ["#/m/haccp", "#/m/naplo", "#/m/tudas", "#/m/beosztas", "#/m/ertesitesek"];
+  renderBack(route);
   $nav.innerHTML = links
-    .map(([h, t, short, ic]) => {
+    .map(([h, t, short, ic, cls = ""]) => {
       const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !own.some((o) => route.startsWith(o))) : route.startsWith(h);
-      return `<a href="${h}" class="${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""}>${icon(ic)}<span class="lbl-long">${t}</span><span class="lbl-short">${short}</span>${
+      const href = h === "#/rendezveny" ? "#/rendezvenyek" : h;
+      return `<a href="${href}" class="${[active ? "active" : "", cls].join(" ").trim()}" ${active ? 'aria-current="page"' : ""}>${icon(ic)}<span class="lbl-long">${t}</span><span class="lbl-short">${short}</span>${
         h === "#/m/ertesitesek" ? `<span id="unread" class="count" hidden></span>` : ""
       }</a>`;
     })
     .join("");
   document.getElementById("topright").innerHTML = `<span id="outbox" class="badge warn" hidden></span>
+    ${me.isLeader ? `<a href="#/bo" class="bo-icon ${route.startsWith("#/bo") ? "active" : ""}" title="Backoffice" aria-label="Backoffice">${icon("grid")}</a>` : ""}
     <a href="#/fiok" class="avatar ${route === "#/fiok" ? "active" : ""}" title="Fiókom: ${esc(me.user.displayName)}">${esc(initials(me.user.displayName))}</a>`;
   renderNavBadge();
   refreshUnread();
+}
+
+// ---------------- Vissza gomb ----------------
+
+/** A főmenü oldalai (és a backoffice menüpontjai): ezeken nincs vissza gomb. */
+const ROOTS = ["#/", "#/m/haccp", "#/m/naplo", "#/m/tudas", "#/m/beosztas", "#/m/ertesitesek", "#/rendezvenyek", "#/bo"];
+
+/** Hová visz a vissza gomb, ha az alkalmazáson belül nincs hova visszalépni. null: gyökéroldal, nincs gomb. */
+export function parentOf(route) {
+  const [path, query = ""] = route.split("?");
+  const q = new URLSearchParams(query);
+  if (path.startsWith("#/bo")) {
+    const parts = path.split("/"); // ["#", "bo", oldal, ...]
+    if (parts.length > 3) return parts.slice(0, 3).join("/");
+    if (parts.length === 3 && (q.has("id") || q.has("uj") || q.has("m"))) return path;
+    return null;
+  }
+  if (ROOTS.includes(path)) return null;
+  if (path.startsWith("#/m/haccp/")) return "#/m/haccp";
+  if (path.startsWith("#/m/naplo/")) return "#/m/naplo";
+  if (path.startsWith("#/m/tudas/")) return "#/m/tudas";
+  if (path.startsWith("#/m/beosztas/")) return "#/m/beosztas";
+  if (path.startsWith("#/rendezveny/")) return "#/rendezvenyek";
+  if (path.startsWith("#/kassza/")) return "#/kassza";
+  if (path.startsWith("#/m/jelentes/") && path !== "#/m/jelentes/uj") return "#/m/jelentesek";
+  return "#/";
+}
+
+// Az alkalmazáson belüli lépések: ha van előző, a gomb oda lép vissza (mint a böngésző), különben a szülőoldalra.
+const trail = [];
+function track(route) {
+  if (trail.length >= 2 && trail[trail.length - 2] === route) trail.pop();
+  else if (trail[trail.length - 1] !== route) trail.push(route);
+  if (trail.length > 50) trail.shift();
+}
+
+function renderBack(route) {
+  const b = document.getElementById("back");
+  if (!b) return;
+  const parent = parentOf(route);
+  b.hidden = parent === null;
+  b.onclick = () => {
+    if (trail.length >= 2) history.back();
+    else go(parent || "#/");
+  };
 }
 
 let unreadTimer = 0;
@@ -182,6 +234,7 @@ function renderNavBadge() {
 
 export async function render() {
   const route = location.hash || "#/";
+  track(route);
   const me = state.me;
   if (!me) {
     renderNav(route);
@@ -211,6 +264,7 @@ export async function render() {
   if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
   if (route === "#/rendezvenyek" || route.startsWith("#/rendezvenyek?")) return renderEventList(route);
   if (route.startsWith("#/rendezveny/")) return renderEvent(route.split("/").pop().split("?")[0]);
+  if (route.startsWith("#/atadas/")) return renderHandover(route.split("/").pop().split("?")[0]);
   if (route === "#/m/tudas" || route.startsWith("#/m/tudas?")) return renderKnowledge(route);
   if (route.startsWith("#/m/tudas/k/")) return renderKnowledgeCard(route.split("/").pop());
   if (route.startsWith("#/m/tudas/t/")) return renderProduct(route.split("/").pop());

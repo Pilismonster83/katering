@@ -102,6 +102,14 @@ A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van 
 - **Kitelepülés** a „Kitelepülés eljárásrendje” (2025, rev0) szerinti listával; önállóan vagy rendezvényhez kapcsolva. **Leltárív:** kivitt és visszahozott mennyiség, fogyás, várható bevétel, eszközhiány, összevetés a kitelepülési kasszazárással.
 - **Lezárás** csak a tapasztalatok kitöltésével; az admin egy gombbal a sablonba emeli a tanulságot (új tétel vagy megjegyzés egy tételhez, „év · esemény” forrással). Sablonok: Backoffice → Rendezvény-sablonok (másolással jellegenként több).
 
+## Műszakzárás, kasszaátadás, menü (Ákos kérése, 2026-12-01)
+
+- Pultos szerep zárásához a napi Bisztró-kasszát le kell zárni, vagy át kell adni a következő pultosnak (`shift_handovers`, migráció 0014). Kasszazárást ezért minden pultos rögzíthet.
+- Átadás: a kimenő pultos címletjegyzékkel átszámolja a fiókot, választ címzettet (vagy bármelyik pultos); a bejövő a saját telefonján veszi át (`#/atadas/<id>`): látja a fiókot, a nyitott pult-feladatokat és a zárólap eddigi adatait. Átvételkor a zárólap pultosa ő lesz, és ha nincs műszakja, pultosként elindul. Eltérésnél indoklás kell, a vezetők és a riasztás címzettjei értesítést kapnak.
+- Kettős szerepnél záráskor választható: csak a szakács, csak a pultos, vagy mindkét szerep (a műszak a másikkal fut tovább).
+- Rendezvények és kitelepülések: külön kártya a Mai teendőim képernyőn, és külön főmenüpont (telefonon „Esemény”). A backoffice telefonon a fejléc ikonjáról érhető el.
+- Vissza gomb a fejlécben minden nem főmenü oldalon: az alkalmazáson belül az előző oldalra lép, közvetlen megnyitásnál a szülőoldalra.
+
 ## Helyi fejlesztés
 
 ```bash
