@@ -30,11 +30,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci 2>&1 | tee -a ci.log
       - run: npm run typecheck && npm test
 
       - name: D1 adatbázis (katering-teszt) – létrehozás, ha még nincs
         run: |
+          exec > >(tee -a ci.log) 2>&1
           id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s).find(x=>x.name==="katering-teszt");process.stdout.write(r?r.uuid:"")})')
           if [ -z "$id" ]; then
             npx wrangler d1 create katering-teszt
@@ -48,9 +49,9 @@ jobs:
             const j=s.indexOf(ph,i);if(i<0||j<0)throw new Error("helyőrző nem található");
             fs.writeFileSync(p,s.slice(0,j)+process.env.ID+s.slice(j+ph.length));'
 
-      - run: npm run teszt:migrate
+      - run: npm run teszt:migrate 2>&1 | tee -a ci.log
       - name: Telepítés
-        run: npm run teszt:deploy 2>&1 | tee deploy.log
+        run: npm run teszt:deploy 2>&1 | tee deploy.log | tee -a ci.log
       - name: Próbafiókok
         if: ${{ inputs.fiokok || contains(github.event.head_commit.message, '[fiokok]') }}
         env:
@@ -63,3 +64,8 @@ jobs:
           echo "### Teszt cím: $url" >> "$GITHUB_STEP_SUMMARY"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/me")" = 401
+      - name: Hibanapló (annotációként, hogy a futás oldala nélkül is olvasható legyen)
+        if: failure()
+        run: |
+          msg=$(tail -n 40 ci.log 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' | grep -v '^\s*$' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Hibanapló::$msg"
