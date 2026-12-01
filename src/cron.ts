@@ -12,13 +12,20 @@ const MIN = 60_000;
 
 export async function runScheduled(env: Env, now = new Date()): Promise<Record<string, number>> {
   const units = (await env.DB.prepare("SELECT * FROM units").all<UnitRow>()).results;
-  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0 };
+  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0, haccp: 0 };
   for (const u of units) {
-    const parts = await Promise.allSettled([taskReminders(env, u, now), shiftReminders(env, u, now), missedStarts(env, u, now), escalate(env, u, now)]);
+    const parts = await Promise.allSettled([
+      taskReminders(env, u, now),
+      shiftReminders(env, u, now),
+      missedStarts(env, u, now),
+      escalate(env, u, now),
+      haccpTimers(env, u, now),
+    ]);
     parts.forEach((p, i) => {
       if (p.status === "rejected") console.error("cron", i, p.reason);
     });
-    const [t, r, m, e] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    const [t, r, m, e, h] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    out.haccp += (h as number) ?? 0;
     out.feladat += (t as number) ?? 0;
     out.emlekezteto += (r as number) ?? 0;
     out.hianyzo += (m as number) ?? 0;
@@ -184,3 +191,46 @@ async function escalate(env: Env, unit: UnitRow, now: Date): Promise<{ repeated:
   }
   return { repeated: toRepeat.length, forwarded };
 }
+
+/**
+ * HACCP-időzítők (5. ütem): lehűtés 2 órás mérése, melegen tartás óránkénti mérése, sushi-rizs és felbontott hal
+ * lejárta, ételminta megsemmisítése. A rögzítőnek és a konyhai műszakban lévőknek, egyszer.
+ */
+async function haccpTimers(env: Env, unit: UnitRow, now: Date): Promise<number> {
+  const rows = (
+    await env.DB.prepare(
+      `SELECT id, kind, title, user_id, due_kind, data FROM haccp_logs
+       WHERE unit_id = ? AND pending = 1 AND due_at <= ? AND due_at > ? AND due_notified_at IS NULL LIMIT 50`,
+    )
+      .bind(unit.id, now.toISOString(), new Date(now.getTime() - 6 * 3600_000).toISOString())
+      .all<{ id: string; kind: string; title: string; user_id: string | null; due_kind: string; data: string }>()
+  ).results;
+  if (!rows.length) return 0;
+  const kitchen = (await inShift(env, unit.id)).filter((s) => s.roles.some((r) => ROLE_AREA[r] === "konyha")).map((s) => s.userId);
+  const items: NewNotif[] = [];
+  for (const r of rows) {
+    await env.DB.prepare("UPDATE haccp_logs SET due_notified_at = ? WHERE id = ?").bind(now.toISOString(), r.id).run();
+    const text = HACCP_TIMER_TEXT[`${r.kind}:${r.due_kind}`];
+    if (!text) continue;
+    const to = new Set([...kitchen, ...(r.user_id ? [r.user_id] : [])]);
+    for (const u of to)
+      items.push({
+        userId: u,
+        kind: "emlekezteto",
+        title: `${text.title}: ${r.title}`,
+        body: text.body,
+        link: `#/m/haccp/${r.id}`,
+        dedupeKey: `haccp:${r.id}:${r.due_kind}`,
+        escalate: text.escalate,
+      });
+  }
+  return (await notify(env, unit.id, items)).length;
+}
+
+const HACCP_TIMER_TEXT: Record<string, { title: string; body: string; escalate: boolean }> = {
+  "lehutes:meres": { title: "Lehűtés: most esedékes a 2 órás mérés", body: "Mérd meg a maghőmérsékletet: 10 °C alatt kell lennie.", escalate: true },
+  "hokezeles:ujrameres": { title: "Melegen tartás: mérd újra", body: "Óránként mérjük; legalább 63 °C kell.", escalate: false },
+  "sushirizs:lejarat": { title: "Sushi-rizs: letelt a 3 óra", body: "A maradék rizs kuka; rögzítsd a maradékot.", escalate: true },
+  "halbontas:lejarat": { title: "Hal: letelt a 24 óra", body: "Nyersen már nem adható. A lejáraton belül csak átsütve, különben selejt. Rögzítsd a maradék sorsát.", escalate: true },
+  "etelminta:megsemmisites": { title: "Ételminta: letelt a 72 óra", body: "A minta megsemmisíthető; rögzítsd a megsemmisítést.", escalate: false },
+};

@@ -69,6 +69,14 @@ Próbafiókok: `tesztadmin` (szuperadmin, mobilon is dolgozhat), `farkas.nikolet
 - **Percenkénti futás** (`triggers.crons` a `wrangler.jsonc`-ben): feladat-emlékeztető a műszakban lévőknek, műszak előtti emlékeztető, hiányzó kezdés jelzése a vezetőnek, meg nem nyitott értesítés ismétlése és továbbítása. Helyben: `wrangler dev --test-scheduled`, majd `POST /cdn-cgi/local/explorer/api/local/scheduled?worker=katering` `{"cron":"* * * * *"}` törzzsel.
 - **QR-címkék:** Backoffice → Berendezések → QR-címkék nyomtatása. A kód a `/#/m/meres/<berendezés>` címre mutat, a mérés műszak közben rögtön megnyílik.
 
+## Többi HACCP-napló (5. ütem)
+
+Hőkezelés és melegen tartás (M4), lehűtés (M5), halátvétel és hal felbontása (M6), sushi-rizs (M7), saját fagyasztás (M8),
+sütőolaj-csere (M9), hőmérő-ellenőrzés (M10), ételminta (M12) és áruátvétel egy közös `haccp_logs` táblában
+(`src/haccp.ts`: mezők, határértékek, teendők; `src/routes/haccp.ts`). Határérték-túllépésnél kötelező az intézkedés,
+és eltérés nyílik (riasztással). Időzítők a percenkénti futásban: lehűtés 2 órás mérése, melegen tartás óránként,
+sushi-rizs +3 óra, felbontott hal +24 óra, ételminta +72 óra. Javítás új bejegyzéssel, indoklással.
+
 ## Helyi fejlesztés
 
 ```bash

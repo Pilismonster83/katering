@@ -33,7 +33,7 @@ export function cleanName(raw: string | undefined): string | null {
 export interface AttachmentRow {
   id: string;
   unit_id: string;
-  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | null;
+  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | null;
   owner_id: string | null;
   r2_key: string;
   content_type: string;
@@ -90,11 +90,13 @@ async function canSeeAttachment(env: Env, a: Actor, f: AttachmentRow): Promise<b
     const add = await env.DB.prepare("SELECT report_id FROM incident_additions WHERE id = ?").bind(f.owner_id).first<{ report_id: string }>();
     return !!add && canSeeReport(env, a, add.report_id);
   }
+  // HACCP-napló okmánya, szállítólevele: az egység minden tagja láthatja (ugyanígy a bejegyzést is).
+  if (f.owner_type === "haccp") return true;
   return false;
 }
 
 /** A feltöltő saját, még gazdátlan fájljainak hozzákapcsolása (legfeljebb 6). */
-export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg", ownerId: string) {
+export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg" | "haccp", ownerId: string) {
   const list = Array.isArray(ids) ? [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 6) : [];
   if (!list.length) return [];
   const own = (
