@@ -1,6 +1,7 @@
 // Csatolmányok (kép, PDF) feltöltése és letöltése (R2). A letöltést a kiszolgáló mindig a gazda láthatósága szerint ellenőrzi
 // (5. fejezet 11. szabály): amit valaki nem láthat, azt nem kapja meg.
 import { Hono } from "hono";
+import { cashAttachmentVisible } from "./cash";
 import type { Actor, AppEnv, Env } from "../types";
 import { canSeePost } from "./journal";
 import { canSeeReport } from "./incidents";
@@ -33,7 +34,7 @@ export function cleanName(raw: string | undefined): string | null {
 export interface AttachmentRow {
   id: string;
   unit_id: string;
-  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | null;
+  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | null;
   owner_id: string | null;
   r2_key: string;
   content_type: string;
@@ -92,11 +93,13 @@ async function canSeeAttachment(env: Env, a: Actor, f: AttachmentRow): Promise<b
   }
   // HACCP-napló okmánya, szállítólevele: az egység minden tagja láthatja (ugyanígy a bejegyzést is).
   if (f.owner_type === "haccp") return true;
+  // Kasszazárás bizonylatai: aki a zárást láthatja.
+  if (f.owner_type === "kassza") return cashAttachmentVisible(env, a, f.owner_id!);
   return false;
 }
 
 /** A feltöltő saját, még gazdátlan fájljainak hozzákapcsolása (legfeljebb 6). */
-export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg" | "haccp", ownerId: string) {
+export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza", ownerId: string) {
   const list = Array.isArray(ids) ? [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 6) : [];
   if (!list.length) return [];
   const own = (

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv, ShiftRow } from "../types";
+import { canRecord as canRecordCash, canSeeAll as canSeeAllCash } from "./cash";
 import { LEADER_LABELS, PERM_LABELS, WORK_ROLE_LABELS, isAdmin, isLeader, parseJsonArray, WORK_ROLES } from "../types";
 import { hashPassword, passwordProblem, verifyPassword } from "../auth/password";
 import { readJson } from "../context";
@@ -41,6 +42,7 @@ me.get("/me", async (c) => {
     perms: a.perms.map((p) => ({ id: p, label: PERM_LABELS[p] })),
     isAdmin: isAdmin(a),
     isLeader: isLeader(a),
+    cash: { record: canRecordCash(a), seeAll: canSeeAllCash(a) },
     shift: shift
       ? {
           id: shift.id,

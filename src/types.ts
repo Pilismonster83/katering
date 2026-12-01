@@ -24,6 +24,7 @@ export const PERMS = [
   "riasztas",
   "tovabbitott",
   "kassza",
+  "kassza_megtekintes",
   "rendezveny",
 ] as const;
 export type Perm = (typeof PERMS)[number];
@@ -34,6 +35,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   riasztas: "Eltérés-riasztás címzettje",
   tovabbitott: "Továbbított értesítés címzettje",
   kassza: "Kasszazárás",
+  kassza_megtekintes: "Kasszazárások megtekintése",
   rendezveny: "Rendezvényfelelős",
 };
 

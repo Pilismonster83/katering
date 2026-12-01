@@ -6,6 +6,7 @@ import { photoStrip } from "./photos.js";
 import { pageRoster, pageRosterMonth, pageRosterReport } from "./roster.js";
 import { pageMessages } from "./notifs.js";
 import { entryHtml, dueText } from "./haccp.js";
+import { pageCash } from "./cash.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -18,6 +19,7 @@ const PAGES = [
   ["#/bo/listanaplo", "Listanapló", "admin"],
   ["#/bo/beosztas", "Beosztás", "admin"],
   ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
+  ["#/bo/kassza", "Kasszazárások", "cash"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
@@ -32,7 +34,7 @@ const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 
 function shell(route, inner) {
   const me = state.me;
-  const pages = PAGES.filter(([, , need]) => need !== "admin" || me.isAdmin);
+  const pages = PAGES.filter(([, , need]) => (need === "cash" ? me.cash?.seeAll || me.cash?.record : need !== "admin" || me.isAdmin));
   return `
     <div class="bo">
       <aside class="bo-nav">${pages.map(([h, t]) => `<a href="${h}" class="${route === h ? "active" : ""}">${t}</a>`).join("")}</aside>
@@ -44,11 +46,14 @@ export async function renderBackoffice(route) {
   const me = state.me;
   const page = route.split("?")[0];
   if (!me.isAdmin) {
-    // Könyvelő-bérszámfejtő: beosztási kimutatás (a kasszazárás és a dolgozói iratok későbbi ütemben).
-    $app.innerHTML = shell("#/bo/beosztas/kimutatas", `<p class="muted">Betöltés…</p>`);
+    // Könyvelő-bérszámfejtő: beosztási kimutatás és kasszazárások (a dolgozói iratok későbbi ütemben).
+    const cashPage = page === "#/bo/kassza" && (me.cash?.seeAll || me.cash?.record);
+    const target = cashPage ? "#/bo/kassza" : "#/bo/beosztas/kimutatas";
+    $app.innerHTML = shell(target, `<p class="muted">Betöltés…</p>`);
     const main = $app.querySelector(".bo-main");
     try {
-      await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
+      if (cashPage) await pageCash(main);
+      else await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
     } catch (e) {
       main.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     }
@@ -59,6 +64,7 @@ export async function renderBackoffice(route) {
     "#/bo/naplo": pageLog,
     "#/bo/elteresek": pageDeviations,
     "#/bo/haccp": (m) => pageHaccp(m, route),
+    "#/bo/kassza": pageCash,
     "#/bo/muszakok": pageShifts,
     "#/bo/kimutatas": pageReport,
     "#/bo/jogosultsagok": pagePeople,
@@ -1117,6 +1123,7 @@ async function pageSettings(main) {
         <label>Pultos kezdése nyitás előtt (perc)<input type="number" name="pultos_kezdes_perc_nyitas_elott" min="0" max="240" value="${s.pultos_kezdes_perc_nyitas_elott ?? 30}"></label>
         <label>Szakács kezdése nyitás előtt (perc)<input type="number" name="szakacs_kezdes_perc_nyitas_elott" min="0" max="240" value="${s.szakacs_kezdes_perc_nyitas_elott ?? 60}"></label>
         <label>Hiányzó kezdés jelzése a vezetőnek (perc a beosztott kezdés után)<input type="number" name="hianyzo_kezdes_perc" min="1" max="240" value="${s.hianyzo_kezdes_perc ?? 15}"></label>
+        <label>Váltó a kasszában zárás után (Ft)<input type="number" name="kassza_valto" min="0" max="1000000" step="1000" value="${s.kassza_valto ?? 50000}"></label>
         <label>Ottfelejtett műszak emlékeztető zárás után (óra)<input type="number" name="ottfelejtett_muszak_ora_zaras_utan" min="1" max="24" value="${s.ottfelejtett_muszak_ora_zaras_utan ?? 3}"></label>
         <label class="chk"><input type="checkbox" name="reakcioido_kimutatas" ${s.reakcioido_kimutatas ? "checked" : ""}> Reakcióidő-kimutatás (bekapcsolás előtt a dolgozókat írásban tájékoztatni kell)</label>
       </div>
@@ -1182,6 +1189,7 @@ async function pageSettings(main) {
       pultos_kezdes_perc_nyitas_elott: Number(f.pultos_kezdes_perc_nyitas_elott.value),
       szakacs_kezdes_perc_nyitas_elott: Number(f.szakacs_kezdes_perc_nyitas_elott.value),
       hianyzo_kezdes_perc: Number(f.hianyzo_kezdes_perc.value),
+      kassza_valto: Number(f.kassza_valto.value),
       ottfelejtett_muszak_ora_zaras_utan: Number(f.ottfelejtett_muszak_ora_zaras_utan.value),
       reakcioido_kimutatas: f.reakcioido_kimutatas.checked,
     };

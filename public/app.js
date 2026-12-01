@@ -8,6 +8,7 @@ import { renderNewIncident, renderIncidentsMobile, renderIncidentMobile } from "
 import { renderRosterMobile } from "./roster.js";
 import { renderNotifications, pushSetup } from "./notifs.js";
 import { renderHaccpHome, renderHaccpForm, renderHaccpEntry } from "./haccp.js";
+import { renderCashList, renderCashForm } from "./cash.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -15,7 +16,17 @@ const $topbar = document.querySelector(".topbar");
 export const state = { me: null };
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker
+    .register("/sw.js")
+    .then((reg) => setInterval(() => reg.update().catch(() => {}), 30 * 60_000))
+    .catch(() => {});
+  // Új változat telepítésekor (az új service worker átveszi a vezérlést) a nyitott alkalmazás egyszer újratölt,
+  // így a telefonon nem marad a régi felület. Az első telepítéskor nincs előző vezérlő, ott nem töltünk újra.
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) return (hadController = true);
+    location.reload();
+  });
   // Értesítésre koppintva a már nyitott alkalmazás a megfelelő oldalra lép.
   navigator.serviceWorker.addEventListener("message", (e) => {
     if (e.data?.type === "open" && typeof e.data.hash === "string" && e.data.hash.startsWith("#/")) location.hash = e.data.hash;
@@ -192,6 +203,8 @@ export async function render() {
   if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
   if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });
   if (route === "#/m/ertesitesek") return renderNotifications();
+  if (route === "#/kassza") return renderCashList();
+  if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
   if (route === "#/m/haccp") return renderHaccpHome();
   if (route.startsWith("#/m/haccp/uj/") || route.startsWith("#/m/haccp/javit/")) return renderHaccpForm(route);
   if (route.startsWith("#/m/haccp/")) return renderHaccpEntry(route.split("/").pop().split("?")[0]);
