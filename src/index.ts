@@ -9,6 +9,8 @@ import { fridge } from "./routes/fridge";
 import { deviations } from "./routes/deviations";
 import { admin } from "./routes/admin";
 import { reports } from "./routes/reports";
+import { lists } from "./routes/lists";
+import { adminLists } from "./routes/admin-lists";
 
 const app = new Hono<AppEnv>();
 
@@ -52,8 +54,10 @@ api.route("/", me);
 api.route("/shift", shift);
 api.route("/fridge", fridge);
 api.route("/deviations", deviations);
+api.route("/admin/lists", adminLists);
 api.route("/admin", admin);
 api.route("/reports", reports);
+api.route("/", lists);
 api.all("*", (c) => c.json({ error: "Nincs ilyen végpont." }, 404));
 app.route("/api", api);
 

@@ -1,6 +1,6 @@
 // Katering – build nélküli kliens: telefonos nézet és backoffice egy alkalmazásban.
 import { $app, api, esc, flushOutbox, outboxCount } from "./lib.js";
-import { renderToday, renderDeviationsMobile, renderNewDeviation } from "./mobile.js";
+import { renderToday, renderDeviationsMobile, renderNewDeviation, renderChecklist } from "./mobile.js";
 import { renderBackoffice } from "./backoffice.js";
 
 const $nav = document.getElementById("nav");
@@ -76,6 +76,7 @@ export async function render() {
   if (route.startsWith("#/bo") && me.isLeader) return renderBackoffice(route);
   if (route === "#/m/elteresek") return renderDeviationsMobile();
   if (route === "#/m/uj-elteres") return renderNewDeviation();
+  if (route.startsWith("#/m/lista?") || route.startsWith("#/m/kitoltes/")) return renderChecklist(route);
   if (!canWork(me)) return go(me.isLeader ? "#/bo" : "#/fiok");
   return renderToday();
 }

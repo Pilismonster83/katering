@@ -1,5 +1,5 @@
 // Telefonos nézet: Mai teendőim, műszak, hűtőmérés, eltérések.
-import { $app, api, esc, fmtC, fmtTime, fmtDateTime, outsideLimits, parseNumber, sendMeasurement, toast, uuid, STATUS_LABEL, SLOT_LABEL } from "./lib.js";
+import { $app, api, enqueue, esc, fmtC, fmtDate, fmtTime, fmtDateTime, outsideLimits, parseNumber, sendMeasurement, toast, uuid, STATUS_LABEL, SLOT_LABEL } from "./lib.js";
 import { state, go, reloadMe, render } from "./app.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
@@ -9,9 +9,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday() {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today;
+  let shiftInfo, today, board;
   try {
-    [shiftInfo, today] = await Promise.all([api("/api/shift"), api("/api/fridge/today")]);
+    [shiftInfo, today, board] = await Promise.all([api("/api/shift"), api("/api/fridge/today"), api("/api/tasks")]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     return;
@@ -76,12 +76,13 @@ export async function renderToday() {
   $app.innerHTML = `
     <h1 class="page-title">Mai teendőim</h1>
     ${shiftCard}
+    ${canMeasure ? tasksCard(board) : ""}
     ${
       today.openDeviations
         ? `<a class="card alert" href="#/m/elteresek"><b>${today.openDeviations} nyitott eltérés</b><span class="muted"> – megnézem</span></a>`
         : ""
     }
-    <section class="card">
+    <section class="card" id="fridge">
       <div class="row-between"><h2>Hűtők és fagyasztók</h2><span class="muted small">${today.open ? `${today.extraOpening ? "rendkívüli nyitás" : "nyitva"} ${fmtTime(today.openAt)}–${fmtTime(today.closeAt)}` : "ma zárva"}</span></div>
       ${
         !canMeasure
@@ -119,7 +120,212 @@ export async function renderToday() {
       const e = today.equipment.find((x) => x.equipment.id === b.dataset.eq);
       b.onclick = () => openMeasureSheet(e, today);
     }
+    bindTasks(board, today);
   }
+}
+
+// ---------------- Feladatok (2. ütem) ----------------
+
+const AREA_LABEL = { pult: "pult", konyha: "konyha" };
+
+/** A heti/havi/éves feladat határideje: az időszak utolsó napja. */
+const periodEnd = (t) => fmtDate(new Date(Date.parse(t.lateAt) - 12 * 3600e3).toISOString());
+
+function taskTime(t) {
+  if (t.state === "kesz") return "kész";
+  if (!t.daily && t.type === "lista" && t.lateAt) return t.state === "kesik" ? `ma a határidő (${periodEnd(t)})` : `${periodEnd(t)}-ig`;
+  if (t.state === "kesik") return t.lateAt ? `késik (${fmtTime(t.lateAt)} óta)` : "késik";
+  if (t.state === "var") return t.dueAt ? `${fmtTime(t.dueAt)}-tól` : "később";
+  return t.lateAt ? `esedékes, ${fmtTime(t.lateAt)}-ig` : "esedékes";
+}
+
+function taskHref(t) {
+  if (t.type === "lista") {
+    const q = new URLSearchParams({ cl: t.checklistId, p: t.period });
+    if (t.trigger) q.set("t", t.trigger);
+    return `#/m/lista?${q}`;
+  }
+  if (t.type === "ellenorzes") return `#/m/kitoltes/${t.runId}`;
+  return null;
+}
+
+function tasksCard(board) {
+  const both = board.areas.length > 1;
+  const visible = board.tasks.filter((t) => !(t.type === "ellenorzes" && t.completedBy === board.me));
+  const open = visible.filter((t) => t.state !== "kesz");
+  const done = visible.filter((t) => t.state === "kesz");
+  const row = (t) => {
+    const href = taskHref(t);
+    const prog = t.progress && t.state !== "kesz" && t.type === "lista" && t.progress.done ? ` · ${t.progress.done}/${t.progress.total}` : "";
+    const inner = `
+      <span class="task-main"><b>${esc(t.title)}</b>${both ? ` <span class="muted small">· ${AREA_LABEL[t.area]}</span>` : ""}
+        ${t.detail || prog ? `<br><span class="muted small">${esc(t.detail || "")}${prog}</span>` : ""}</span>
+      <span class="pill ${t.state}">${esc(taskTime(t))}</span>`;
+    if (href) return `<a class="task-row ${t.state}" href="${href}">${inner}</a>`;
+    return `<button class="task-row ${t.state}" data-task="${esc(t.key)}">${inner}</button>`;
+  };
+  return `
+    <section class="card" id="tasks">
+      <div class="row-between"><h2>Feladatok</h2><span class="muted small">${board.open ? `${board.extraOpening ? "rendkívüli nyitás" : "nyitva"} ${fmtTime(board.openAt)}–${fmtTime(board.closeAt)}` : "ma zárva"}</span></div>
+      ${open.length ? `<div class="task-list">${open.map(row).join("")}</div>` : `<p class="muted">Most nincs elvégzendő feladat.</p>`}
+      ${done.length ? `<details class="done-tasks"><summary>Kész (${done.length})</summary><div class="task-list">${done.map(row).join("")}</div></details>` : ""}
+      <details class="more-lists"><summary>Egyéb listák és események</summary>
+        <div class="task-list">${board.lists
+          .map((l) => {
+            const q = new URLSearchParams({ cl: l.id, again: "1" });
+            return `<a class="task-row" href="#/m/lista?${q}"><span class="task-main">${esc(l.name)}</span><span class="pill var">megnyitás</span></a>`;
+          })
+          .join("")}</div>
+        ${board.areas.includes("pult") ? `<button class="secondary" id="keg">Hordócsere történt</button><p class="muted small">Hordócsere után sörcsap-mosás feladat jelenik meg. Ezen a héten eddig ${board.sorcsapWeek.done} sörcsap-mosás.</p>` : ""}
+      </details>
+    </section>`;
+}
+
+function bindTasks(board, today) {
+  for (const b of $app.querySelectorAll("[data-task]")) {
+    const t = board.tasks.find((x) => x.key === b.dataset.task);
+    b.onclick = () => {
+      if (t.type === "ujrameres") {
+        const e = today.equipment.find((x) => x.equipment.id === t.equipmentId);
+        if (e) return openMeasureSheet(e, today);
+      }
+      document.getElementById("fridge")?.scrollIntoView({ behavior: "smooth" });
+    };
+  }
+  const keg = document.getElementById("keg");
+  if (keg)
+    keg.onclick = async () => {
+      const note = prompt("Melyik hordó? (nem kötelező)") ?? null;
+      if (note === null) return;
+      try {
+        await api("/api/lists/keg-change", { body: { note } });
+        toast("Hordócsere rögzítve; a sörcsap-mosás feladat megjelent.");
+        renderToday();
+      } catch (e) {
+        toast(e.message, "bad");
+      }
+    };
+}
+
+// ---------------- Lista kitöltése ----------------
+
+export async function renderChecklist(route) {
+  $app.innerHTML = `<p class="muted">Betöltés…</p>`;
+  let run;
+  try {
+    if (route.startsWith("#/m/kitoltes/")) run = await api(`/api/lists/runs/${encodeURIComponent(route.slice("#/m/kitoltes/".length))}`);
+    else {
+      const q = new URLSearchParams(route.split("?")[1] || "");
+      run = await api("/api/lists/runs", { body: { checklistId: q.get("cl"), period: q.get("p") || undefined, trigger: q.get("t") || null, again: q.get("again") === "1" } });
+      // Az URL a kitöltésre mutasson, így frissítéskor ugyanoda jutunk vissza.
+      history.replaceState(null, "", `#/m/kitoltes/${run.id}`);
+    }
+  } catch (e) {
+    $app.innerHTML = `<p class="error">${esc(e.message)}</p><a href="#/">← Vissza</a>`;
+    return;
+  }
+  drawChecklist(run);
+}
+
+function drawChecklist(run) {
+  const me = state.me;
+  const open = run.status === "folyamatban";
+  const cl = run.checklist;
+  const periodText = run.trigger?.startsWith("hordo:") ? "hordócsere után" : run.period;
+  const item = (i) => `
+    <div class="ck-item ${i.done ? "done" : ""}" data-item="${esc(i.itemId)}">
+      <label class="ck-line">
+        <input type="checkbox" ${i.done ? "checked" : ""} ${!open || i.link ? "disabled" : ""}>
+        <span>${esc(i.text)}${i.link === "hutonaplo" ? `<br><span class="muted small">${i.done ? "a hűtőmérések megvannak" : "a hűtőmérésekből teljesül – rögzítsd őket a Mai teendőim oldalon"}</span>` : ""}
+        ${i.done && i.doneBy ? `<br><span class="muted small">${esc(i.doneBy)} · ${fmtTime(i.doneAt)}</span>` : ""}</span>
+      </label>
+      ${cl.itemNotes ? (open ? `<input class="ck-note" placeholder="Hiányosság, intézkedés" value="${esc(i.note)}">` : i.note ? `<p class="small">Hiányosság / intézkedés: ${esc(i.note)}</p>` : "") : ""}
+    </div>`;
+  const doneN = run.items.filter((i) => i.done).length;
+  $app.innerHTML = `
+    <h1 class="page-title">${esc(cl.name)}</h1>
+    <p class="muted small">${esc(periodText)} · ${open ? `folyamatban (${doneN}/${run.items.length})` : `kész: ${esc(run.completedBy || "")}, ${fmtDateTime(run.completedAt)}`}</p>
+    <section class="card ck">${run.items.map(item).join("")}</section>
+    <section class="card">
+      ${
+        open
+          ? `<label>Egyéb megjegyzés</label><textarea id="ck-note" rows="3">${esc(run.note)}</textarea>
+             <button class="primary big" id="ck-done">Lista lezárása</button><p class="error" id="ck-err"></p>`
+          : `${run.note ? `<p><b>Egyéb megjegyzés:</b> ${esc(run.note)}</p>` : ""}
+             ${cl.needsChecker ? (run.checkedBy ? `<p>Ellenőrizte: <b>${esc(run.checkedBy)}</b>, ${fmtDateTime(run.checkedAt)}</p>` : run.completedById === me.user.id ? `<p class="muted">Ellenőrzésre vár – ezt egy másik kollégának kell igazolnia.</p>` : `<button class="primary big" id="ck-check">Ellenőriztem</button><p class="error" id="ck-err"></p>`) : ""}`
+      }
+    </section>
+    <a href="#/">← Vissza a Mai teendőimhez</a>`;
+
+  const post = async (path, body) => {
+    try {
+      return await api(path, { body });
+    } catch (e) {
+      if (e.status === 0 || e.status >= 500) {
+        enqueue(path, body);
+        toast("Nincs kapcsolat – a telefon tárolja, és elküldi, amint lehet.", "warn");
+        return null;
+      }
+      throw e;
+    }
+  };
+  for (const el of $app.querySelectorAll("[data-item]")) {
+    const id = el.dataset.item;
+    const cb = el.querySelector("input[type=checkbox]");
+    const path = `/api/lists/runs/${run.id}/items/${id}`;
+    if (open && !cb.disabled)
+      cb.onchange = async () => {
+        el.classList.toggle("done", cb.checked);
+        try {
+          await post(path, { done: cb.checked });
+        } catch (e) {
+          cb.checked = !cb.checked;
+          el.classList.toggle("done", cb.checked);
+          toast(e.message, "bad");
+        }
+      };
+    const note = el.querySelector(".ck-note");
+    if (note) note.onchange = () => post(path, { note: note.value }).catch((e) => toast(e.message, "bad"));
+  }
+  const draftKey = `lista-${run.id}`;
+  const noteEl = document.getElementById("ck-note");
+  if (noteEl) {
+    api(`/api/drafts/${draftKey}`)
+      .then((d) => {
+        if (d.data?.note && !noteEl.value) noteEl.value = d.data.note;
+      })
+      .catch(() => {});
+    let t;
+    noteEl.oninput = () => {
+      clearTimeout(t);
+      t = setTimeout(() => api(`/api/drafts/${draftKey}`, { method: "PUT", body: { note: noteEl.value } }).catch(() => {}), 800);
+    };
+  }
+  document.getElementById("ck-done")?.addEventListener("click", async (ev) => {
+    const btn = ev.target;
+    btn.disabled = true;
+    const err = document.getElementById("ck-err");
+    err.textContent = "";
+    try {
+      const r = await api(`/api/lists/runs/${run.id}/complete`, { body: { note: noteEl.value } });
+      api(`/api/drafts/${draftKey}`, { method: "DELETE" }).catch(() => {});
+      toast(`${cl.name}: lezárva.`);
+      if (cl.needsChecker) drawChecklist(r);
+      else go("#/");
+    } catch (e) {
+      btn.disabled = false;
+      err.innerHTML = esc(e.message) + (e.data?.missing ? `<ul>${e.data.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : "");
+      noteEl.focus();
+    }
+  });
+  document.getElementById("ck-check")?.addEventListener("click", async () => {
+    try {
+      drawChecklist(await api(`/api/lists/runs/${run.id}/check`, { body: {} }));
+      toast("Ellenőrzés rögzítve.");
+    } catch (e) {
+      document.getElementById("ck-err").textContent = e.message;
+    }
+  });
 }
 
 function renderSwitch(shiftInfo) {
