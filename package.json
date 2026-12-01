@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrate:local": "wrangler d1 migrations apply katering --local",
-    "db:migrate:remote": "wrangler d1 migrations apply katering --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply katering --remote",
+    "teszt:migrate": "wrangler d1 migrations apply katering-teszt --env teszt --remote",
+    "teszt:deploy": "wrangler deploy --env teszt",
+    "teszt:fiokok": "node scripts/teszt-fiokok.mjs"
   },
   "dependencies": {
     "hono": "^4.13.23"
