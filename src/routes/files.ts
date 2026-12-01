@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { cashAttachmentVisible } from "./cash";
 import { eventAttachmentVisible } from "./events";
+import { inspectionAttachmentVisible } from "./authority";
 import type { Actor, AppEnv, Env } from "../types";
 import { canSeePost } from "./journal";
 import { canSeeReport } from "./incidents";
@@ -35,7 +36,7 @@ export function cleanName(raw: string | undefined): string | null {
 export interface AttachmentRow {
   id: string;
   unit_id: string;
-  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | "termek" | "rendezveny" | null;
+  owner_type: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | "termek" | "rendezveny" | "ellenorzes" | "irat" | "irat_levett" | null;
   owner_id: string | null;
   r2_key: string;
   content_type: string;
@@ -100,11 +101,14 @@ async function canSeeAttachment(env: Env, a: Actor, f: AttachmentRow): Promise<b
   if (f.owner_type === "termek") return true;
   // Rendezvény helyszínrajza, fényképei: aki a rendezvényt láthatja.
   if (f.owner_type === "rendezveny") return eventAttachmentVisible(env, a, f.owner_id!);
+  // Hatósági ellenőrzés jegyzőkönyve: a vezetők és a rögzítő.
+  if (f.owner_type === "ellenorzes") return inspectionAttachmentVisible(env, a, f.owner_id!);
+  // Iratok fájljai itt soha: csak az /api/docs útvonalon, jogosultság-ellenőrzéssel és naplózva.
   return false;
 }
 
 /** A feltöltő saját, még gazdátlan fájljainak hozzákapcsolása (legfeljebb 6). */
-export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | "rendezveny", ownerId: string) {
+export async function attachStmts(env: Env, a: Actor, ids: unknown, ownerType: "naplo" | "jelentes" | "jelentes_kieg" | "haccp" | "kassza" | "rendezveny" | "ellenorzes" | "irat", ownerId: string) {
   const list = Array.isArray(ids) ? [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 6) : [];
   if (!list.length) return [];
   const own = (

@@ -9,6 +9,7 @@ import { haccpCard } from "./haccp.js";
 import { cashCard, bindCashCard } from "./cash.js";
 import { pendingAckCard, whatIfButton, openWhatIf } from "./knowledge.js";
 import { eventsCard } from "./events.js";
+import { authorityCard } from "./authority.js";
 import { handoverForm, pendingHandoverCard, bindPendingHandover } from "./handover.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
@@ -18,9 +19,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen, cashToday, kbPending, evMine, hoPending, auTasks] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -33,6 +34,7 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/knowledge/pending").catch(() => null),
       api("/api/events/mine").catch(() => null),
       api("/api/handover/pending").catch(() => null),
+      api("/api/authority/tasks/open").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -133,6 +135,7 @@ export async function renderToday({ openEq = null } = {}) {
       }
     </section>
     ${haccpCard(haccpOpen)}
+    ${authorityCard(auTasks)}
     <section class="card">
       <h2>Eltérés</h2>
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>
