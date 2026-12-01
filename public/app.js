@@ -12,6 +12,7 @@ import { renderCashList, renderCashForm } from "./cash.js";
 import { renderKnowledge, renderKnowledgeCard, renderProduct } from "./knowledge.js";
 import { renderEventList, renderEvent } from "./events.js";
 import { renderHandover } from "./handover.js";
+import { renderAuthority, renderInspectionForm, renderInspection, renderInspectionList, renderDoc, myDocsBox } from "./authority.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -182,6 +183,8 @@ export function parentOf(route) {
   if (path.startsWith("#/m/beosztas/")) return "#/m/beosztas";
   if (path.startsWith("#/rendezveny/")) return "#/rendezvenyek";
   if (path.startsWith("#/kassza/")) return "#/kassza";
+  if (path.startsWith("#/hatosag/")) return "#/hatosag";
+  if (path.startsWith("#/irat/")) return "#/hatosag";
   if (path.startsWith("#/m/jelentes/") && path !== "#/m/jelentes/uj") return "#/m/jelentesek";
   return "#/";
 }
@@ -264,6 +267,11 @@ export async function render() {
   if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
   if (route === "#/rendezvenyek" || route.startsWith("#/rendezvenyek?")) return renderEventList(route);
   if (route.startsWith("#/rendezveny/")) return renderEvent(route.split("/").pop().split("?")[0]);
+  if (route === "#/hatosag" || route.startsWith("#/hatosag?")) return renderAuthority(route);
+  if (route.startsWith("#/hatosag/uj")) return renderInspectionForm(route);
+  if (route === "#/hatosag/lista") return renderInspectionList();
+  if (route.startsWith("#/hatosag/e/")) return renderInspection(route.split("/").pop().split("?")[0]);
+  if (route.startsWith("#/irat/")) return renderDoc(route.split("/").pop().split("?")[0]);
   if (route.startsWith("#/atadas/")) return renderHandover(route.split("/").pop().split("?")[0]);
   if (route === "#/m/tudas" || route.startsWith("#/m/tudas?")) return renderKnowledge(route);
   if (route.startsWith("#/m/tudas/k/")) return renderKnowledgeCard(route.split("/").pop());
@@ -329,9 +337,11 @@ function renderAccount() {
       <button class="secondary" id="logout">Kijelentkezés</button>
       <p class="muted small">A kijelentkezés nem zárja le a műszakot.</p>
     </section>
+    <div id="mydocs"></div>
     <div id="pushbox"></div>
     <div id="pwbox"></div>`;
   pushSetup(document.getElementById("pushbox"));
+  myDocsBox(document.getElementById("mydocs"));
   document.getElementById("logout").onclick = async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     state.me = null;

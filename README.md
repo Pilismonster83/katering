@@ -110,6 +110,14 @@ A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van 
 - Rendezvények és kitelepülések: külön kártya a Mai teendőim képernyőn, és külön főmenüpont (telefonon „Esemény”). A backoffice telefonon a fejléc ikonjáról érhető el.
 - Vissza gomb a fejlécben minden nem főmenü oldalon: az alkalmazáson belül az előző oldalra lép, közvetlen megnyitásnál a szülőoldalra.
 
+## Hatósági ellenőrzések és dokumentumtár (9. ütem)
+
+- Migráció 0015: `authorities`, `authority_items` (induló lista a spec 4.8 táblázatából, 8 hatóság), `inspections`, `inspection_tasks`, `documents`, `document_access_log`; beállítás `irat_lejarat_nap` (30).
+- Telefonon „Hatósági ellenőrzés érkezik” (`#/hatosag`): általános lépések, „Vezető értesítése most” (riasztás az adminoknak és az ügyvezetőnek), hatóságonként mit szoktak kérni, tételenként a bemutatható irat vagy a kimutatás. Ellenőrzés rögzítése (`#/hatosag/uj`) jegyzőkönyv-fotóval és határidős teendőkkel; a határidők a vezetőnél feladatként és a Mai teendőim kártyán jelennek meg.
+- Iratok: céges (vezetők; „műszakban bemutatható” jelöléssel a műszakban lévő dolgozó is) és dolgozói (csak a dolgozó, a szuperadmin és a könyvelő-bérszámfejtő; az admin sem). A fájlok csak a `/api/docs/:id/file/:fid` útvonalon, belépve, `no-store` fejléccel érhetők el (a `/api/files` az iratot nem adja ki). Megnyitás, letöltés, nyomtatás, bemutatás naplózva (`document_access_log`), a backoffice-ban iratonként megnézhető. Az R2 a fájlokat titkosítva tárolja.
+- Időzített: reggel 8 után lejáró iratok (beállított nap, 7 nap, lejárat napja) és hatósági határidők (3 nappal előtte, aznap, lejárt).
+- Backoffice: Hatósági ellenőrzések (lista, hatóságok és tételeik szerkesztése), Céges iratok, Dolgozói iratok.
+
 ## Helyi fejlesztés
 
 ```bash

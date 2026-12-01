@@ -43,6 +43,8 @@ me.get("/me", async (c) => {
     isAdmin: isAdmin(a),
     isLeader: isLeader(a),
     cash: { record: canRecordCash(a), seeAll: canSeeAllCash(a) },
+    // Dokumentumtár: céges iratokat a vezetők, dolgozói iratokat az ügyvezető és a könyvelő kezel.
+    docs: { company: isLeader(a), employee: a.isSuperadmin || a.leaderRole === "konyvelo" },
     shift: shift
       ? {
           id: shift.id,

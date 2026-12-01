@@ -9,6 +9,7 @@ import { entryHtml, dueText } from "./haccp.js";
 import { pageCash } from "./cash.js";
 import { pageKnowledgeAdmin, pageDishesAdmin } from "./knowledge.js";
 import { renderEventList, pageTemplates } from "./events.js";
+import { pageDocs, pageAuthorities } from "./authority.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -26,6 +27,9 @@ const PAGES = [
   ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
   ["#/bo/tudastar", "Tudástár", "admin"],
   ["#/bo/etelek", "Ételek, allergének", "admin"],
+  ["#/bo/hatosagok", "Hatósági ellenőrzések", "admin"],
+  ["#/bo/iratok", "Céges iratok", "docs"],
+  ["#/bo/dolgozoi-iratok", "Dolgozói iratok", "empdocs"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
@@ -40,7 +44,9 @@ const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 
 function shell(route, inner) {
   const me = state.me;
-  const pages = PAGES.filter(([, , need]) => (need === "cash" ? me.cash?.seeAll || me.cash?.record : need !== "admin" || me.isAdmin));
+  const pages = PAGES.filter(([, , need]) =>
+    need === "cash" ? me.cash?.seeAll || me.cash?.record : need === "docs" ? me.docs?.company : need === "empdocs" ? me.docs?.employee : need !== "admin" || me.isAdmin,
+  );
   return `
     <div class="bo">
       <aside class="bo-nav">${pages.map(([h, t]) => `<a href="${h}" class="${route === h ? "active" : ""}">${t}</a>`).join("")}</aside>
@@ -52,13 +58,15 @@ export async function renderBackoffice(route) {
   const me = state.me;
   const page = route.split("?")[0];
   if (!me.isAdmin) {
-    // Könyvelő-bérszámfejtő: beosztási kimutatás és kasszazárások (a dolgozói iratok későbbi ütemben).
+    // Könyvelő-bérszámfejtő: beosztási kimutatás, kasszazárások, céges és dolgozói iratok.
     const cashPage = page === "#/bo/kassza" && (me.cash?.seeAll || me.cash?.record);
-    const target = cashPage ? "#/bo/kassza" : "#/bo/beosztas/kimutatas";
+    const docPage = (page === "#/bo/iratok" && me.docs?.company) || (page === "#/bo/dolgozoi-iratok" && me.docs?.employee);
+    const target = cashPage || docPage ? page : "#/bo/beosztas/kimutatas";
     $app.innerHTML = shell(target, `<p class="muted">Betöltés…</p>`);
     const main = $app.querySelector(".bo-main");
     try {
       if (cashPage) await pageCash(main);
+      else if (docPage) await pageDocs(main, route, page === "#/bo/dolgozoi-iratok" ? "dolgozoi" : "ceges");
       else await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
     } catch (e) {
       main.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -86,6 +94,9 @@ export async function renderBackoffice(route) {
     "#/bo/beosztas/honap": (m) => pageRosterMonth(m, route),
     "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
     "#/bo/uzenetek": pageMessages,
+    "#/bo/hatosagok": (m) => pageAuthorities(m, route),
+    "#/bo/iratok": (m) => pageDocs(m, route, "ceges"),
+    "#/bo/dolgozoi-iratok": (m) => (me.docs?.employee ? pageDocs(m, route, "dolgozoi") : (m.innerHTML = `<p class="muted">A dolgozói iratokat csak az ügyvezető és a könyvelő-bérszámfejtő látja.</p>`)),
     "#/bo/tudastar": (m) => pageKnowledgeAdmin(m, route),
     "#/bo/rendezvenyek": (m) => renderEventList(route, m),
     "#/bo/sablonok": (m) => pageTemplates(m, route),
@@ -1135,6 +1146,7 @@ async function pageSettings(main) {
         <label>Hiányzó kezdés jelzése a vezetőnek (perc a beosztott kezdés után)<input type="number" name="hianyzo_kezdes_perc" min="1" max="240" value="${s.hianyzo_kezdes_perc ?? 15}"></label>
         <label>Váltó a kasszában zárás után (Ft)<input type="number" name="kassza_valto" min="0" max="1000000" step="1000" value="${s.kassza_valto ?? 50000}"></label>
         <label>Különleges ital árküszöbe (Ft; efölött az ital kártyát kér)<input type="number" name="kulonleges_ital_arkuszob" min="0" max="1000000" step="100" value="${s.kulonleges_ital_arkuszob ?? 2500}"></label>
+        <label>Lejáró irat jelzése ennyi nappal előtte<input type="number" name="irat_lejarat_nap" min="1" max="365" value="${s.irat_lejarat_nap ?? 30}"></label>
         <label>Ottfelejtett műszak emlékeztető zárás után (óra)<input type="number" name="ottfelejtett_muszak_ora_zaras_utan" min="1" max="24" value="${s.ottfelejtett_muszak_ora_zaras_utan ?? 3}"></label>
         <label class="chk"><input type="checkbox" name="reakcioido_kimutatas" ${s.reakcioido_kimutatas ? "checked" : ""}> Reakcióidő-kimutatás (bekapcsolás előtt a dolgozókat írásban tájékoztatni kell)</label>
       </div>
@@ -1202,6 +1214,7 @@ async function pageSettings(main) {
       hianyzo_kezdes_perc: Number(f.hianyzo_kezdes_perc.value),
       kassza_valto: Number(f.kassza_valto.value),
       kulonleges_ital_arkuszob: Number(f.kulonleges_ital_arkuszob.value),
+      irat_lejarat_nap: Number(f.irat_lejarat_nap.value),
       ottfelejtett_muszak_ora_zaras_utan: Number(f.ottfelejtett_muszak_ora_zaras_utan.value),
       reakcioido_kimutatas: f.reakcioido_kimutatas.checked,
     };

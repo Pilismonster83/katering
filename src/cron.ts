@@ -1,5 +1,6 @@
 // Percenkénti időzített futás (4.5, 4.6): feladat-emlékeztető, műszak előtti emlékeztető, hiányzó kezdés,
 // meg nem nyitott értesítés ismétlése és továbbítása.
+import { authorityReminders } from "./routes/authority";
 import type { Env, UnitRow } from "./types";
 import { ROLE_AREA } from "./types";
 import { addDays, localParts } from "./time";
@@ -13,7 +14,7 @@ const MIN = 60_000;
 
 export async function runScheduled(env: Env, now = new Date()): Promise<Record<string, number>> {
   const units = (await env.DB.prepare("SELECT * FROM units").all<UnitRow>()).results;
-  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0, haccp: 0, rendezveny: 0 };
+  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0, haccp: 0, rendezveny: 0, hatosag: 0 };
   for (const u of units) {
     const parts = await Promise.allSettled([
       taskReminders(env, u, now),
@@ -22,12 +23,14 @@ export async function runScheduled(env: Env, now = new Date()): Promise<Record<s
       escalate(env, u, now),
       haccpTimers(env, u, now),
       eventReminders(env, u, now),
+      authorityReminders(env, u, now),
     ]);
     parts.forEach((p, i) => {
       if (p.status === "rejected") console.error("cron", i, p.reason);
     });
-    const [t, r, m, e, h, ev] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    const [t, r, m, e, h, ev, au] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
     out.rendezveny += (ev as number) ?? 0;
+    out.hatosag += (au as number) ?? 0;
     out.haccp += (h as number) ?? 0;
     out.feladat += (t as number) ?? 0;
     out.emlekezteto += (r as number) ?? 0;
