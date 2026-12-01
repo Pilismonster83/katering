@@ -5,6 +5,7 @@ import { pendingScrapCard } from "./scrap.js";
 import { unseenCard, bindUnseen } from "./journal.js";
 import { notifTodoCard, bindNotifTodo, pushSetup } from "./notifs.js";
 import { rosterCard } from "./roster.js";
+import { haccpCard } from "./haccp.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -13,9 +14,9 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster, haccpOpen] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
@@ -23,6 +24,7 @@ export async function renderToday({ openEq = null } = {}) {
       api("/api/journal/unseen").catch(() => []),
       api("/api/notifications").catch(() => []),
       api("/api/roster/my").catch(() => null),
+      api("/api/haccp/open").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -118,6 +120,7 @@ export async function renderToday({ openEq = null } = {}) {
             : `<p class="muted">A te területedhez még nincs felvéve berendezés. ${s && s.roles.includes("pultos") ? "A pulti hűtőket az admin veheti fel a törzsadatok között." : ""}</p>`
       }
     </section>
+    ${haccpCard(haccpOpen)}
     <section class="card">
       <h2>Eltérés</h2>
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>

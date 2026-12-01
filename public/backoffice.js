@@ -5,10 +5,12 @@ import { postCard, bindSeen, TAG_LABEL } from "./journal.js";
 import { photoStrip } from "./photos.js";
 import { pageRoster, pageRosterMonth, pageRosterReport } from "./roster.js";
 import { pageMessages } from "./notifs.js";
+import { entryHtml, dueText } from "./haccp.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
   ["#/bo/naplo", "Hűtőnapló", "admin"],
+  ["#/bo/haccp", "HACCP-naplók", "admin"],
   ["#/bo/elteresek", "Eltérések", "admin"],
   ["#/bo/selejtezes", "Selejtezés", "admin"],
   ["#/bo/jelentesek", "Jelentések", "admin"],
@@ -56,6 +58,7 @@ export async function renderBackoffice(route) {
     "#/bo": pageToday,
     "#/bo/naplo": pageLog,
     "#/bo/elteresek": pageDeviations,
+    "#/bo/haccp": (m) => pageHaccp(m, route),
     "#/bo/muszakok": pageShifts,
     "#/bo/kimutatas": pageReport,
     "#/bo/jogosultsagok": pagePeople,
@@ -1284,4 +1287,93 @@ async function pageReport(main) {
     ${r.closedDays.length ? `<p class="small">Rendkívüli zárva tartás: ${r.closedDays.map(esc).join(", ")}</p>` : ""}
     ${r.extraOpenings?.length ? `<p class="small">Rendkívüli nyitvatartás: ${r.extraOpenings.map((x) => `${esc(x.day)} ${esc(x.openTime)}–${esc(x.closeTime)} (${esc(x.reason || "")})`).join(", ")}</p>` : ""}
     <footer class="rep-foot small">Készült: ${fmtDateTime(r.generatedAt)} · ${esc(r.generatedBy)} · Katering. A javított bejegyzések áthúzva, az eredeti értékkel együtt láthatók.</footer>`;
+}
+
+// ---------------- HACCP-naplók (5. ütem) ----------------
+
+async function pageHaccp(main, route) {
+  const q = new URLSearchParams(route.split("?")[1] || "");
+  if (q.get("id")) return haccpDetail(main, q.get("id"));
+  const [m, open] = await Promise.all([api("/api/haccp/meta"), api("/api/haccp/open")]);
+  const today = localDay();
+  const kind = q.get("kind") || "";
+  main.innerHTML = `
+    <div class="row-between no-print"><h1>HACCP-naplók</h1><button class="primary auto" id="print">Nyomtatás / mentés PDF-ként</button></div>
+    <div class="kpis no-print">
+      <div class="kpi ${open.items.some((e) => dueText(e).over) ? "bad" : open.items.length ? "warn" : "ok"}"><b>${open.items.length}</b><span>folyamatban (időzítővel)</span></div>
+      <a class="kpi ${open.thermometer.due ? "warn" : "ok"}" href="#/bo/haccp?kind=homero"><b>${open.thermometer.days ?? "–"}</b><span>napja volt hőmérő-ellenőrzés${open.thermometer.due ? " – esedékes" : ""}</span></a>
+    </div>
+    ${
+      open.items.length
+        ? `<section class="card no-print"><h2>Folyamatban</h2><table class="log"><tbody>${open.items
+            .map((e) => {
+              const d = dueText(e);
+              return `<tr><td><a href="#/bo/haccp?id=${e.id}">${esc(e.title)}</a></td><td>${esc(e.kindTitle)}</td><td class="${d.over ? "error" : ""}">${esc(d.text)}</td><td>${esc(e.userName || "")}</td></tr>`;
+            })
+            .join("")}</tbody></table></section>`
+        : ""
+    }
+    <form id="flt" class="filters no-print">
+      <label>Napló<select name="kind"><option value="">mind</option>${m.defs.map((d) => `<option value="${d.kind}" ${d.kind === kind ? "selected" : ""}>${esc(d.title)}</option>`).join("")}</select></label>
+      <label>Ettől<input type="date" name="from" value="${addDays(today, -30)}"></label>
+      <label>Eddig<input type="date" name="to" value="${today}"></label>
+      <label>Állapot<select name="status"><option value="">mind</option><option value="nem_megfelelo">csak eltérés, selejt</option></select></label>
+      <button class="primary" type="submit">Szűrés</button>
+    </form>
+    <div id="res"></div>`;
+  const form = main.querySelector("#flt");
+  main.querySelector("#print").onclick = () => window.print();
+  const load = async () => {
+    const f = Object.fromEntries(new FormData(form));
+    const qs = new URLSearchParams({ from: dayStartIso(f.from), to: dayStartIso(addDays(f.to, 1)) });
+    if (f.kind) qs.set("kind", f.kind);
+    if (f.status) qs.set("status", f.status);
+    const rows = await api(`/api/haccp?${qs}`);
+    const def = m.defs.find((d) => d.kind === f.kind);
+    const res = main.querySelector("#res");
+    res.innerHTML = `
+      <div class="print-only"><h1>${esc(def ? def.title : "HACCP-naplók")}</h1><p>${esc(state.me.unit.name)} · ${esc(f.from)} – ${esc(f.to)}${def ? ` · ${esc(def.form)}` : ""}</p></div>
+      ${
+        rows.length
+          ? `<table class="log hc-table"><thead><tr><th>Időpont</th>${def ? "" : "<th>Napló</th>"}<th>Megnevezés</th><th>Adatok</th><th>Állapot</th><th>Utólagos lépés</th><th>Intézkedés</th><th>Rögzítette</th></tr></thead><tbody>
+            ${rows
+              .map(
+                (e) => `<tr class="${e.correctedById ? "corrected" : ""}">
+                <td><a href="#/bo/haccp?id=${e.id}">${fmtDateTime(e.occurredAt)}</a>${e.late ? `<br><span class="pill warn small">utólag rögzítve</span>` : ""}${e.correctsId ? `<br><span class="small muted">javítás: ${esc(e.correctionReason)}</span>` : ""}</td>
+                ${def ? "" : `<td class="small">${esc(e.kindTitle)}</td>`}
+                <td><b>${esc(e.title)}</b>${e.kind === "halatvetel" && e.rawOk !== null ? `<br><span class="pill ${e.rawOk ? "ok" : "bad"} small">${e.rawOk ? "nyersen adható" : "nyersen nem adható"}</span>` : ""}</td>
+                <td class="small hc-data">${e.fields
+                  .filter((x) => x.value !== e.title)
+                  .map((x) => `${esc(x.label)}: <b>${esc(x.value)}</b>`)
+                  .join("<br>")}${e.useBy && e.kind !== "halatvetel" ? `<br>${e.kind === "etelminta" ? "Megőrzés eddig" : e.kind === "fagyasztas" ? "Lejárat" : "Felhasználható eddig"}: <b>${esc(e.useBy.length === 10 ? e.useBy : fmtDateTime(e.useBy))}</b>` : ""}${e.attachments.length ? `<br><span class="muted">${e.attachments.length} csatolmány</span>` : ""}</td>
+                <td><span class="pill ${e.status}">${{ megfelelo: "Megfelelő", elteres: "Eltérés", selejt: "Selejt" }[e.status]}</span>${e.problems.length ? `<br><span class="small">${e.problems.map(esc).join("<br>")}</span>` : ""}</td>
+                <td class="small">${
+                  e.pending
+                    ? `<span class="${dueText(e).over ? "error" : "muted"}">${esc(dueText(e).text)}</span>`
+                    : e.followupAt
+                      ? `${e.followup?.ujrameres ? "újramérve" : e.followupFields.map((x) => `${esc(x.label)}: <b>${esc(x.value)}</b>`).join("<br>")}<br><span class="muted">${esc(e.followupByName || "")}, ${fmtDateTime(e.followupAt)}</span>`
+                      : ""
+                }</td>
+                <td class="small">${esc(e.actionTaken || "")}${e.followup?.intezkedes ? `<br>${esc(e.followup.intezkedes)}` : ""}</td>
+                <td>${esc(e.userName || "")}</td></tr>`,
+              )
+              .join("")}</tbody></table>`
+          : `<p class="muted">Nincs találat.</p>`
+      }`;
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    load().catch((er) => toast(er.message, "bad"));
+  };
+  await load();
+}
+
+async function haccpDetail(main, id) {
+  const e = await api(`/api/haccp/${id}`);
+  main.innerHTML = `
+    <p class="no-print"><a href="#/bo/haccp">← HACCP-naplók</a></p>
+    <h1>${esc(e.title)}</h1>
+    <p class="muted">${esc(e.kindTitle)}</p>
+    <section class="card">${entryHtml(e, { backoffice: true })}</section>
+    ${e.correctedById ? "" : `<p class="no-print"><a class="button auto" href="#/m/haccp/javit/${e.id}">Javítás</a></p>`}`;
 }

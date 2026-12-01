@@ -365,3 +365,37 @@ table.month tr.closed td { color: var(--muted); }
 }
 a { color: #24408f; }
 .push-setup button.link { color: var(--muted); }
+
+/* ---------- HACCP-naplók (5. ütem) ---------- */
+.hc-list { display: flex; flex-direction: column; gap: 6px; }
+.hc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; background: #fff; }
+.hc-row:hover { border-color: #b9c3dd; }
+.hc-row.over { border-left: 5px solid var(--bad); }
+.hc-row .grow { flex: 1; min-width: 0; }
+.hc-ic { font-size: 1.4rem; width: 1.8rem; text-align: center; flex: none; }
+.hc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.hc-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; background: #fff; min-height: 92px; }
+.hc-tile:hover { border-color: #b9c3dd; background: #f7f9fd; }
+.hc-tile b { font-size: .95rem; line-height: 1.25; }
+.hc-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hc-quick .button { width: auto; flex: 1 1 140px; margin: 0; }
+.hc-rule { background: #eef2fb; border-left: 4px solid #24408f; padding: 10px 12px; border-radius: 8px; margin: 0 0 12px; }
+.hc-alert { background: #fff3cd; border-left: 4px solid #e0a800; padding: 10px 12px; border-radius: 8px; margin: 10px 0; }
+.hc-problems { margin: 6px 0; padding-left: 20px; color: var(--bad); }
+.hc-guide { margin: 6px 0; }
+.hc-raw { font-weight: 700; padding: 10px 12px; border-radius: 8px; margin: 10px 0; }
+.hc-raw.ok { background: #e3f2e5; color: var(--ok); }
+.hc-raw.bad { background: #fde7e7; color: var(--bad); }
+.hc-due { font-weight: 600; padding: 8px 12px; border-radius: 8px; background: #eef2fb; margin: 10px 0; }
+.hc-due.over { background: #fde7e7; color: var(--bad); }
+.hc-kvs { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 4px 12px; margin: 10px 0; }
+.hc-kv { display: contents; }
+.hc-kv b { font-weight: 600; }
+.hc-follow { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+.hc-follow h3 { margin: 0 0 4px; font-size: 1rem; }
+input.big-num { font-size: 1.5rem; max-width: 10rem; }
+.hc-table td { vertical-align: top; }
+@media print { .hc-table { font-size: 9pt; } }
+.print-only { display: none; }
+@media print { .print-only { display: block; } .print-only h1 { margin: 0 0 4px; font-size: 14pt; } .tabbar, .has-tabs nav#nav { display: none !important; } }
+.hc-table td.hc-data { min-width: 240px; }
