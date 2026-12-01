@@ -374,13 +374,92 @@ async function pageEquipment(main) {
       <td><input name="maxC" value="${e?.maxC ?? ""}" size="4" inputmode="decimal"></td>
       <td><input name="discardAboveC" value="${e?.discardAboveC ?? ""}" size="4" inputmode="decimal"></td>
       <td><input type="checkbox" name="active" ${!e || e.active ? "checked" : ""}></td>
-      <td><button class="secondary small-btn" data-save>${e ? "Mentés" : "Felvétel"}</button></td>
+      <td><button class="secondary small-btn" data-save>Mentés</button></td>
     </tr>`;
+  // Következő szabad jel (H6, F4 …) javaslatnak.
+  const nextCode = (prefix) => {
+    const used = list.map((e) => e.code.toUpperCase()).filter((c) => c.startsWith(prefix)).map((c) => Number(c.slice(1)) || 0);
+    return prefix + ((used.length ? Math.max(...used) : 0) + 1);
+  };
   main.innerHTML = `
-    <h1>Berendezések (törzsadat)</h1>
+    <div class="row-between"><h1>Berendezések (törzsadat)</h1><button id="eq-new-btn" class="primary small-btn">+ Új eszköz</button></div>
+    <section class="card" id="eq-new" hidden>
+      <h2>Új eszköz</h2>
+      <form id="eq-new-form">
+        <div class="row">
+          <label>Típus<select name="type">
+            <option value="huto">Hűtő</option>
+            <option value="fagyaszto">Fagyasztó</option>
+            <option value="kombinalt">Hűtő/Fagyasztó (kombinált)</option>
+          </select></label>
+          <label>Terület<select name="area"><option value="konyha">konyha (szakács)</option><option value="pult">pult (pultos)</option></select></label>
+          <label>Hely<input name="location" placeholder="pl. pult, előkészítő"></label>
+        </div>
+        <div class="row">
+          <label>Megnevezés<input name="name" placeholder="pl. sörhűtő" required></label>
+          <label>Tartalom<input name="contents" placeholder="pl. palackos sör"></label>
+        </div>
+        <fieldset data-part="huto">
+          <legend>Hűtő<span data-kombi-only> rész</span></legend>
+          <div class="row">
+            <label>Jel<input name="h_code" size="4"></label>
+            <label>Min °C<input name="h_min" value="0" inputmode="decimal"></label>
+            <label>Max °C<input name="h_max" value="5" inputmode="decimal"></label>
+            <label>Selejt fölötte °C<input name="h_discard" value="10" inputmode="decimal"></label>
+          </div>
+        </fieldset>
+        <fieldset data-part="fagyaszto">
+          <legend>Fagyasztó<span data-kombi-only> rész</span></legend>
+          <div class="row">
+            <label>Jel<input name="f_code" size="4"></label>
+            <label>Max °C<input name="f_max" value="-18" inputmode="decimal"></label>
+          </div>
+        </fieldset>
+        <p class="muted small" data-kombi-only>A kombinált gép két mérési pontként jelenik meg (hűtőrész és fagyasztórész), mindkettőt külön kell mérni.</p>
+        <div class="row"><button type="button" class="secondary" id="eq-new-cancel">Mégse</button><button type="submit" class="primary">Felvétel</button></div>
+      </form>
+    </section>
     <p class="muted">A határérték módosítása naplózódik, és nem írja át a korábbi mérések megfelelőségét. „Selejt fölötte”: e fölött a hűtött termék selejt (hűtő 10 °C, hal 5 °C).</p>
     <div class="scroll"><table class="edit"><thead><tr><th>Jel</th><th>Típus</th><th>Terület</th><th>Hely</th><th>Berendezés</th><th>Tartalom</th><th>Min °C</th><th>Max °C</th><th>Selejt fölötte</th><th>Aktív</th><th></th></tr></thead>
-    <tbody>${list.map(row).join("")}${row(null)}</tbody></table></div>`;
+    <tbody>${list.map(row).join("")}</tbody></table></div>`;
+
+  const panel = main.querySelector("#eq-new");
+  const form = main.querySelector("#eq-new-form");
+  const syncType = () => {
+    const t = form.type.value;
+    panel.querySelector('[data-part="huto"]').hidden = t === "fagyaszto";
+    panel.querySelector('[data-part="fagyaszto"]').hidden = t === "huto";
+    for (const el of panel.querySelectorAll("[data-kombi-only]")) el.hidden = t !== "kombinalt";
+  };
+  form.type.onchange = syncType;
+  main.querySelector("#eq-new-btn").onclick = () => {
+    form.reset();
+    form.h_code.value = nextCode("H");
+    form.f_code.value = nextCode("F");
+    syncType();
+    panel.hidden = false;
+    form.name.focus();
+  };
+  main.querySelector("#eq-new-cancel").onclick = () => (panel.hidden = true);
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const v = (n) => form[n].value.trim();
+    const num = (n) => (v(n) === "" ? null : parseNumber(v(n)));
+    const common = { area: v("area"), location: v("location"), contents: v("contents"), active: true };
+    const huto = { code: v("h_code"), minC: num("h_min"), maxC: num("h_max"), discardAboveC: num("h_discard") };
+    const fagy = { code: v("f_code"), maxC: num("f_max") };
+    try {
+      const t = v("type");
+      if (t === "kombinalt") await api("/api/admin/equipment/kombinalt", { body: { ...common, name: v("name"), huto, fagyaszto: fagy } });
+      else if (t === "huto") await api("/api/admin/equipment", { body: { ...common, kind: "huto", name: v("name"), ...huto } });
+      else await api("/api/admin/equipment", { body: { ...common, kind: "fagyaszto", name: v("name"), code: fagy.code, minC: null, maxC: fagy.maxC, discardAboveC: null } });
+      toast("Felvéve.");
+      renderBackoffice(location.hash);
+    } catch (e) {
+      toast(e.message, "bad");
+    }
+  };
+
   for (const tr of main.querySelectorAll("tr[data-id]")) {
     tr.querySelector("[data-save]").onclick = async () => {
       const g = (n) => tr.querySelector(`[name=${n}]`);
