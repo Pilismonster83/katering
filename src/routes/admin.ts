@@ -298,6 +298,8 @@ admin.post("/closures", requireAdmin, async (c) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.day ?? "")) return c.json({ error: "Hibás dátum." }, 400);
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT OR REPLACE INTO unit_closures (unit_id, day, reason, created_by) VALUES (?, ?, ?, ?)").bind(a.unit.id, b.day, b.reason?.trim() || null, a.user.id),
+    // Egy nap vagy rendkívül zárva, vagy rendkívül nyitva: a zárva tartás felülírja a rendkívüli nyitást.
+    c.env.DB.prepare("DELETE FROM unit_extra_openings WHERE unit_id = ? AND day = ?").bind(a.unit.id, b.day),
     changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "create", entity: "closure", entityId: b.day!, newValue: b.reason ?? null }),
   ]);
   return c.json({ ok: true });
@@ -309,6 +311,55 @@ admin.delete("/closures/:day", requireAdmin, async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM unit_closures WHERE unit_id = ? AND day = ?").bind(a.unit.id, day),
     changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "delete", entity: "closure", entityId: day }),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Rendkívüli nyitvatartás (pl. hétfői rendezvény): ezen a napon a megadott idő szerint elvártak a rögzítések. */
+admin.get("/extra-openings", requireAdmin, async (c) => {
+  const a = c.get("actor");
+  const { results } = await c.env.DB.prepare(
+    `SELECT e.day, e.open_time AS openTime, e.close_time AS closeTime, e.reason, u.display_name AS createdBy
+     FROM unit_extra_openings e LEFT JOIN users u ON u.id = e.created_by
+     WHERE e.unit_id = ? AND e.day >= date('now', '-7 day') ORDER BY e.day`,
+  )
+    .bind(a.unit.id)
+    .all();
+  return c.json(results);
+});
+
+admin.post("/extra-openings", requireAdmin, async (c) => {
+  const a = c.get("actor");
+  const b = await readJson<{ day: string; openTime: string; closeTime: string; reason: string }>(c);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.day ?? "")) return c.json({ error: "Hibás dátum." }, 400);
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!hhmm.test(b.openTime ?? "") || !hhmm.test(b.closeTime ?? "")) return c.json({ error: "Add meg a nyitás és a zárás idejét (ÓÓ:PP)." }, 400);
+  if (b.openTime === b.closeTime) return c.json({ error: "A nyitás és a zárás nem lehet ugyanaz." }, 400);
+  const reason = b.reason?.trim() || null;
+  if (!reason) return c.json({ error: "Írd be az okát (pl. rendezvény neve)." }, 400);
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT OR REPLACE INTO unit_extra_openings (unit_id, day, open_time, close_time, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(a.unit.id, b.day, b.openTime, b.closeTime, reason, a.user.id),
+    c.env.DB.prepare("DELETE FROM unit_closures WHERE unit_id = ? AND day = ?").bind(a.unit.id, b.day),
+    changeStmt(c.env, {
+      unitId: a.unit.id,
+      userId: a.user.id,
+      action: "create",
+      entity: "extra_opening",
+      entityId: b.day,
+      newValue: { open: b.openTime, close: b.closeTime, reason },
+    }),
+  ]);
+  return c.json({ ok: true }, 201);
+});
+
+admin.delete("/extra-openings/:day", requireAdmin, async (c) => {
+  const a = c.get("actor");
+  const day = c.req.param("day");
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM unit_extra_openings WHERE unit_id = ? AND day = ?").bind(a.unit.id, day),
+    changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "delete", entity: "extra_opening", entityId: day }),
   ]);
   return c.json({ ok: true });
 });

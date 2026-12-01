@@ -5,7 +5,7 @@ import { ROLE_AREA, WORK_ROLES, isAdmin, isLeader, parseJsonArray } from "../typ
 import { readJson } from "../context";
 import { changeStmt } from "../changelog";
 import { evaluate, limitText } from "../rules";
-import { dayStatus, openingHours, closedDaysFor } from "../status";
+import { dayStatus, openingHours, dayOverridesFor } from "../status";
 import { defaultSlot, hoursFor, localParts } from "../time";
 
 export const fridge = new Hono<AppEnv>();
@@ -112,8 +112,8 @@ fridge.post("/measurements", async (c) => {
   let slot = b.slot;
   if (!slot || !["nyitas", "zaras", "ujrameres", "egyeb"].includes(slot)) {
     const day = localParts(measuredAt, a.unit.timezone).day;
-    const closed = await closedDaysFor(c.env, a.unit.id, day, day);
-    slot = defaultSlot(measuredAt, hoursFor(day, openingHours(a.unit), a.unit.timezone, closed));
+    const overrides = await dayOverridesFor(c.env, a.unit.id, day, day);
+    slot = defaultSlot(measuredAt, hoursFor(day, openingHours(a.unit), a.unit.timezone, overrides));
   }
 
   const id = crypto.randomUUID();

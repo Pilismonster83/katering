@@ -44,6 +44,11 @@ reports.get("/fridge", async (c) => {
     .bind(a.unit.id, fromUtc, toUtc)
     .all();
   const closed = [...(await closedDaysFor(c.env, a.unit.id, from, to))];
+  const extraOpenings = (
+    await c.env.DB.prepare("SELECT day, open_time AS openTime, close_time AS closeTime, reason FROM unit_extra_openings WHERE unit_id = ? AND day BETWEEN ? AND ? ORDER BY day")
+      .bind(a.unit.id, from, to)
+      .all()
+  ).results;
 
   await logChange(c.env, { unitId: a.unit.id, userId: a.user.id, action: "report", entity: "report", entityId: "fridge", newValue: { from, to } });
   return c.json({
@@ -56,5 +61,6 @@ reports.get("/fridge", async (c) => {
     measurements,
     deviations,
     closedDays: closed,
+    extraOpenings,
   });
 });

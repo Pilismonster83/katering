@@ -82,7 +82,7 @@ export async function renderToday() {
         : ""
     }
     <section class="card">
-      <div class="row-between"><h2>Hűtők és fagyasztók</h2><span class="muted small">${today.open ? `nyitva ${fmtTime(today.openAt)}–${fmtTime(today.closeAt)}` : "ma zárva"}</span></div>
+      <div class="row-between"><h2>Hűtők és fagyasztók</h2><span class="muted small">${today.open ? `${today.extraOpening ? "rendkívüli nyitás" : "nyitva"} ${fmtTime(today.openAt)}–${fmtTime(today.closeAt)}` : "ma zárva"}</span></div>
       ${
         !canMeasure
           ? `<p class="muted">A műszak kezdése után itt rögzítheted a hőmérsékleteket.</p>`
