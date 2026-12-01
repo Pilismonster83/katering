@@ -62,6 +62,13 @@ GitHubról is telepíthető (helyi Node.js nélkül): a repó titkai közé kell
 
 Próbafiókok: `tesztadmin` (szuperadmin, mobilon is dolgozhat), `farkas.nikolett` (pultos + szakács), `kotyuk.beatrix` (szakács), `thuma.zsofia` (pultos). A `teszt:fiokok` újrafuttatva új jelszavakat ad. Törlés: `npx wrangler delete --env teszt` és `npx wrangler d1 delete katering-teszt`.
 
+## Értesítések és időzített futás (4. ütem)
+
+- **Web push:** tartalom nélküli jelzés VAPID-aláírással. A kulcspárt a Worker első használatkor maga állítja elő, és a D1 `app_secrets` táblájában tartja (a Beállítások lap nem mutatja). Külön titkot nem kell beállítani. Ha a kulcspár törlődik, mindenkinek újra be kell kapcsolnia az értesítést.
+- **A zárolt képernyőn** csak általános szöveg jelenik meg („Kiskopár: új feladatod van — nyisd meg”); a részletet az alkalmazás tölti be belépés után.
+- **Percenkénti futás** (`triggers.crons` a `wrangler.jsonc`-ben): feladat-emlékeztető a műszakban lévőknek, műszak előtti emlékeztető, hiányzó kezdés jelzése a vezetőnek, meg nem nyitott értesítés ismétlése és továbbítása. Helyben: `wrangler dev --test-scheduled`, majd `POST /cdn-cgi/local/explorer/api/local/scheduled?worker=katering` `{"cron":"* * * * *"}` törzzsel.
+- **QR-címkék:** Backoffice → Berendezések → QR-címkék nyomtatása. A kód a `/#/m/meres/<berendezés>` címre mutat, a mérés műszak közben rögtön megnyílik.
+
 ## Helyi fejlesztés
 
 ```bash

@@ -5,13 +5,21 @@ import { renderBackoffice } from "./backoffice.js";
 import { renderScrapForm, renderScrapView } from "./scrap.js";
 import { renderJournal, renderNewPost, renderPost } from "./journal.js";
 import { renderNewIncident, renderIncidentsMobile, renderIncidentMobile } from "./incidents.js";
+import { renderRosterMobile } from "./roster.js";
+import { renderNotifications, pushSetup } from "./notifs.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
 
 export const state = { me: null };
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // Értesítésre koppintva a már nyitott alkalmazás a megfelelő oldalra lép.
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "open" && typeof e.data.hash === "string" && e.data.hash.startsWith("#/")) location.hash = e.data.hash;
+  });
+}
 
 export async function reloadMe() {
   try {
@@ -29,6 +37,8 @@ export function go(hash) {
 
 window.addEventListener("hashchange", render);
 document.addEventListener("outbox-changed", renderNavBadge);
+document.addEventListener("notifs-changed", refreshUnread);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refreshUnread());
 
 function canWork(me) {
   return me.workRoles.length > 0 || me.isAdmin;
@@ -44,16 +54,39 @@ function renderNav(route) {
   const links = [];
   if (canWork(me)) links.push(["#/", "Mai teendőim"]);
   links.push(["#/m/naplo", "E-napló"]);
+  if (canWork(me)) links.push(["#/m/beosztas", "Beosztás"]);
+  links.push(["#/m/ertesitesek", "Értesítések"]);
   if (me.isLeader) links.push(["#/bo", "Backoffice"]);
   links.push(["#/fiok", "Fiókom"]);
   $nav.innerHTML =
     links
       .map(([h, t]) => {
-        const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !route.startsWith("#/m/naplo")) : route.startsWith(h);
-        return `<a href="${h}" class="${active ? "active" : ""}">${t}</a>`;
+        const own = ["#/m/naplo", "#/m/beosztas", "#/m/ertesitesek"];
+        const active = h === "#/" ? route === "#/" || (route.startsWith("#/m/") && !own.some((o) => route.startsWith(o))) : route.startsWith(h);
+        return `<a href="${h}" class="${active ? "active" : ""}">${t}${h === "#/m/ertesitesek" ? ` <span id="unread" class="count" hidden></span>` : ""}</a>`;
       })
       .join("") + `<span id="outbox" class="badge warn" hidden></span>`;
   renderNavBadge();
+  refreshUnread();
+}
+
+let unreadTimer = 0;
+async function refreshUnread() {
+  clearTimeout(unreadTimer);
+  if (!state.me) return;
+  try {
+    const s = await api("/api/notifications/summary");
+    const el = document.getElementById("unread");
+    if (el) {
+      el.hidden = !s.unread;
+      el.textContent = s.unread > 99 ? "99+" : String(s.unread);
+    }
+    if (navigator.setAppBadge) (s.unread ? navigator.setAppBadge(s.unread) : navigator.clearAppBadge()).catch(() => {});
+  } catch {
+    /* nincs kapcsolat */
+  }
+  // Nyitott alkalmazásban percenként frissül (a push csak jelez, nem mérvadó).
+  unreadTimer = setTimeout(refreshUnread, 60_000);
 }
 
 function renderNavBadge() {
@@ -88,6 +121,9 @@ export async function render() {
   if (route.startsWith("#/m/jelentes/")) return renderIncidentMobile(route.split("/").pop());
   if (route.startsWith("#/m/selejt/uj") || route.startsWith("#/m/selejt/szerkeszt/")) return renderScrapForm(route);
   if (route.startsWith("#/m/selejt/")) return renderScrapView(route.split("/").pop());
+  if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
+  if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });
+  if (route === "#/m/ertesitesek") return renderNotifications();
   if (route.startsWith("#/m/lista?") || route.startsWith("#/m/kitoltes/")) return renderChecklist(route);
   if (!canWork(me)) return go(me.isLeader ? "#/bo" : "#/fiok");
   return renderToday();
@@ -146,7 +182,9 @@ function renderAccount() {
       <button class="secondary" id="logout">Kijelentkezés</button>
       <p class="muted small">A kijelentkezés nem zárja le a műszakot.</p>
     </section>
+    <div id="pushbox"></div>
     <div id="pwbox"></div>`;
+  pushSetup(document.getElementById("pushbox"));
   document.getElementById("logout").onclick = async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     state.me = null;

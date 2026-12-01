@@ -272,3 +272,62 @@ a.button.auto { width: auto; display: inline-block; margin-top: 0; padding: 10px
 .unseen { border-left: 6px solid var(--accent); }
 .unseen .post { margin-bottom: 10px; }
 .repeat { font-size: .78rem; color: var(--bad); font-weight: 600; }
+
+/* 4. ütem: beosztás és értesítések */
+nav a .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .72rem; line-height: 18px; text-align: center; margin-left: 2px; }
+.section-title { font-size: 1rem; margin: 18px 0 8px; }
+.notif.unread { border-left: 4px solid var(--accent); }
+.notif.todo { background: #fffdf5; }
+.push-setup ol { padding-left: 20px; margin: 6px 0 10px; }
+.push-setup ol li { margin: 4px 0; }
+.push-setup.compact { border-left: 4px solid var(--accent); }
+.ack-box { background: #fff8e6; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.ack-box p { margin: 0 0 8px; }
+.ack-row { gap: 10px; margin: 6px 0; }
+.week-nav { gap: 8px; align-items: center; }
+.week-nav h2 { margin: 0; text-align: center; flex: 1; font-size: 1.05rem; }
+.week-nav .button, .week-nav button { margin: 0; }
+.roster-days { display: grid; gap: 8px; margin: 10px 0; }
+.roster-day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.roster-day.mine { border-color: var(--accent); }
+.rd-head { margin-bottom: 4px; }
+.rd-slot { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; font-size: .92rem; padding: 2px 0; }
+.rd-slot.mine { font-weight: 700; }
+table.roster { background: #fff; border-radius: 12px; overflow: hidden; }
+table.roster th, table.roster td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 8px; }
+table.roster th.day { width: 110px; text-align: left; }
+table.roster tr.closed th, table.roster tr.closed td { background: #f6f6f4; }
+table.roster .slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; background: #fff; }
+table.roster .slot.changed { border-color: var(--accent); }
+table.roster .slot.warned { border-color: var(--bad); background: #fff7f7; }
+table.roster .slot select { flex: 1 1 140px; min-width: 120px; padding: 6px; margin: 0; }
+table.roster .slot .times { display: inline-flex; align-items: center; gap: 4px; }
+table.roster .slot input[type=time] { width: auto; padding: 5px; margin: 0; }
+table.roster .slot input[data-f=note] { flex: 1 1 120px; padding: 5px; margin: 0; font-size: .85rem; }
+table.roster button.add { font-size: .85rem; color: var(--text); }
+.warnbox ul { margin: 6px 0; padding-left: 18px; }
+.warnbox li.ures { color: #7a5a00; }
+.warnbox li.dupla, .warnbox li.piheno, .warnbox li.szerep { color: var(--bad); }
+table.month tr.week-start td { border-top: 2px solid var(--line); }
+table.month tr.closed td { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+.span2 { grid-column: 1 / -1; }
+@media print { .no-print, .bo-nav, .topbar { display: none !important; } }
+
+/* QR-címkék */
+.qr-sheet { display: grid; gap: 12px; margin-top: 12px; }
+.qr-sheet.a4 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.qr-sheet.cimke { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.qr-label { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 8px; break-inside: avoid; }
+.qr-label img { width: 110px; height: 110px; flex: none; }
+.qr-text { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; }
+.qr-text b { font-size: 1.6rem; line-height: 1; }
+@media print {
+  .bo { display: block !important; }
+  .bo-main { padding: 0 !important; }
+  .qr-label { border: 0; }
+  .qr-sheet.a4 { grid-template-columns: repeat(2, 1fr); gap: 8mm; }
+  .qr-sheet.cimke { display: block; }
+  .qr-sheet.cimke .qr-label { page-break-after: always; break-after: page; padding: 0; }
+  .qr-sheet.cimke .qr-label img { width: 30mm; height: 30mm; }
+}

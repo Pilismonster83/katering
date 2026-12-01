@@ -3,22 +3,26 @@ import { $app, api, enqueue, esc, fmtC, fmtDate, fmtTime, fmtDateTime, outsideLi
 import { state, go, reloadMe, render } from "./app.js";
 import { pendingScrapCard } from "./scrap.js";
 import { unseenCard, bindUnseen } from "./journal.js";
+import { notifTodoCard, bindNotifTodo, pushSetup } from "./notifs.js";
+import { rosterCard } from "./roster.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
 
 const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesik: "késik" };
 
-export async function renderToday() {
+export async function renderToday({ openEq = null } = {}) {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board, pendingScrap, unseen;
+  let shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster;
   try {
-    [shiftInfo, today, board, pendingScrap, unseen] = await Promise.all([
+    [shiftInfo, today, board, pendingScrap, unseen, notifs, myRoster] = await Promise.all([
       api("/api/shift"),
       api("/api/fridge/today"),
       api("/api/tasks"),
       api("/api/scrap/pending").catch(() => []),
       api("/api/journal/unseen").catch(() => []),
+      api("/api/notifications").catch(() => []),
+      api("/api/roster/my").catch(() => null),
     ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
@@ -29,15 +33,24 @@ export async function renderToday() {
 
   let shiftCard;
   if (!s) {
-    const opts = shiftInfo.roleOptions;
+    const sch = shiftInfo.scheduled;
+    // A beosztás szerinti szerep kerül előre, kiemelve (4.6); a többi választható marad.
+    const opts = [...shiftInfo.roleOptions].sort((x, y) => (sch ? Number(y.length === 1 && y[0] === sch.role) - Number(x.length === 1 && x[0] === sch.role) : 0));
+    const isSch = (o) => sch && o.length === 1 && o[0] === sch.role;
+    const schLine = sch
+      ? `<p>A beosztás szerint ma <b>${ROLE_LABEL[sch.role].toLowerCase()}</b> vagy, <b>${esc(sch.start)}–${esc(sch.end)}</b>${sch.note ? ` (${esc(sch.note)})` : ""}.</p>`
+      : shiftInfo.rosterActive
+        ? `<p class="muted small">Ma nem vagy beosztva. Ha beugrasz, kezdd el nyugodtan: a vezető látja, hogy beosztás nélkül kezdtél.</p>`
+        : "";
     shiftCard = `
       <section class="card shift-card">
         <h2>Műszak</h2>
+        ${schLine}
         ${
           opts.length
-            ? `<p class="muted">${opts.length > 1 ? "Válaszd ki, milyen szerepben dolgozol ma:" : "Indítsd el a műszakot:"}</p>
+            ? `<p class="muted">${opts.length > 1 ? (sch ? "Indítsd el a műszakot:" : "Válaszd ki, milyen szerepben dolgozol ma:") : "Indítsd el a műszakot:"}</p>
                <div class="big-buttons">${opts
-                 .map((o) => `<button class="primary big" data-roles='${JSON.stringify(o)}'>${o.length > 1 ? "Mindkettő" : "Műszak kezdése"}${opts.length > 1 && o.length === 1 ? ": " + ROLE_LABEL[o[0]] : ""}</button>`)
+                 .map((o) => `<button class="${!sch || isSch(o) ? "primary" : "secondary"} big" data-roles='${JSON.stringify(o)}'>${o.length > 1 ? "Mindkettő" : "Műszak kezdése"}${opts.length > 1 && o.length === 1 ? ": " + ROLE_LABEL[o[0]] : ""}</button>`)
                  .join("")}</div>`
             : `<p class="muted">Nincs munkaszereped, ezért műszakot nem indíthatsz. ${me.isAdmin ? "Vezetőként a hűtőket műszak nélkül is rögzítheted." : ""}</p>`
         }
@@ -83,7 +96,10 @@ export async function renderToday() {
   const canMeasure = !!s || me.isAdmin;
   $app.innerHTML = `
     <h1 class="page-title">Mai teendőim</h1>
+    <div id="pushbanner"></div>
     ${shiftCard}
+    ${notifTodoCard(notifs)}
+    ${rosterCard(myRoster)}
     ${unseenCard(unseen)}
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
@@ -123,13 +139,25 @@ export async function renderToday() {
       try {
         await api("/api/shift/start", { body: { roles: JSON.parse(b.dataset.roles) } });
         await reloadMe();
-        renderToday();
+        render(); // QR-ról érkezve a cím megmarad, és a mérés megnyílik
       } catch (e) {
         document.getElementById("serr").textContent = e.message;
         b.disabled = false;
       }
     };
   }
+  bindNotifTodo(notifs, renderToday);
+  // QR-kódról érkezett: az adott berendezés mérése nyílik meg.
+  if (openEq) {
+    const e = today.equipment.find((x) => x.equipment.id === openEq);
+    if (!canMeasure) toast("Előbb kezdd el a műszakot, utána rögtön mérhetsz.", "warn");
+    else if (!e) toast("Ez a berendezés nem a te területedhez tartozik.", "warn");
+    else {
+      history.replaceState(null, "", "#/");
+      openMeasureSheet(e, today);
+    }
+  }
+  pushSetup(document.getElementById("pushbanner"), { compact: true });
   document.getElementById("switch")?.addEventListener("click", () => renderSwitch(shiftInfo));
   document.getElementById("close")?.addEventListener("click", () => renderClose(s));
   if (canMeasure) {

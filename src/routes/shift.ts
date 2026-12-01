@@ -6,6 +6,8 @@ import { readJson } from "../context";
 import { changeStmt, logChange } from "../changelog";
 import { isUnclosed } from "../status";
 import { computeTasks, unfinishedForShift } from "../lists";
+import { myScheduledSlot, weekPublished } from "../roster";
+import { localParts } from "../time";
 
 export const shift = new Hono<AppEnv>();
 
@@ -40,6 +42,9 @@ shift.get("/", async (c) => {
         }
       : null,
     roleOptions: allowedRoleSets(a),
+    // A beosztás szerinti mai műszakhely: ezt a szerepet ajánljuk fel (4.6).
+    scheduled: s ? null : await myScheduledSlot(c.env, a.unit, a.user.id),
+    rosterActive: await weekPublished(c.env, a.unit.id, localParts(new Date(), a.unit.timezone).day),
     canSwitch: a.workRoles.length === 2 && a.perms.includes("kombinalt"),
   });
 });
@@ -69,17 +74,23 @@ shift.post("/start", async (c) => {
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  // Beosztás nélküli kezdés (beugrás) megengedett, de jelölést kap (4.6).
+  const slot = await myScheduledSlot(c.env, a.unit, a.user.id);
+  const rosterActive = await weekPublished(c.env, a.unit.id, localParts(new Date(), a.unit.timezone).day);
+  const unscheduled = rosterActive && (!slot || !roles.includes(slot.role));
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO shifts (id, unit_id, user_id, roles, started_at) VALUES (?, ?, ?, ?, ?)").bind(
+    c.env.DB.prepare("INSERT INTO shifts (id, unit_id, user_id, roles, started_at, roster_slot_id, unscheduled) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
       id,
       a.unit.id,
       a.user.id,
       JSON.stringify(roles),
       now,
+      slot?.id ?? null,
+      unscheduled ? 1 : 0,
     ),
-    changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "shift_start", entity: "shift", entityId: id, newValue: roles }),
+    changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "shift_start", entity: "shift", entityId: id, newValue: { roles, unscheduled } }),
   ]);
-  return c.json({ id, roles, startedAt: now }, 201);
+  return c.json({ id, roles, startedAt: now, unscheduled }, 201);
 });
 
 /** Szerepváltás műszak közben (csak „Kombinált műszak” joggal); az időpont naplózódik. */

@@ -3,6 +3,8 @@ import { $app, api, esc, fmtC, fmtDate, fmtDateTime, fmtTime, localDay, dayStart
 import { state, go } from "./app.js";
 import { postCard, bindSeen, TAG_LABEL } from "./journal.js";
 import { photoStrip } from "./photos.js";
+import { pageRoster, pageRosterMonth, pageRosterReport } from "./roster.js";
+import { pageMessages } from "./notifs.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -12,6 +14,9 @@ const PAGES = [
   ["#/bo/jelentesek", "Jelentések", "admin"],
   ["#/bo/enaplo", "E-napló", "admin"],
   ["#/bo/listanaplo", "Listanapló", "admin"],
+  ["#/bo/beosztas", "Beosztás", "admin"],
+  ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
+  ["#/bo/uzenetek", "Üzenetek", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
   ["#/bo/jogosultsagok", "Jogosultságok", "admin"],
@@ -35,15 +40,18 @@ function shell(route, inner) {
 
 export async function renderBackoffice(route) {
   const me = state.me;
+  const page = route.split("?")[0];
   if (!me.isAdmin) {
-    // Könyvelő-bérszámfejtő: az 1. ütemben még nincs neki szóló adat (beosztás, kasszazárás, iratok későbbi ütem).
-    $app.innerHTML = shell(
-      route,
-      `<section class="card"><h2>Backoffice</h2><p class="muted">A könyvelő-bérszámfejtő nézet (beosztási kimutatás, kasszazárások, dolgozói iratok) a későbbi ütemekben érkezik.</p></section>`,
-    );
+    // Könyvelő-bérszámfejtő: beosztási kimutatás (a kasszazárás és a dolgozói iratok későbbi ütemben).
+    $app.innerHTML = shell("#/bo/beosztas/kimutatas", `<p class="muted">Betöltés…</p>`);
+    const main = $app.querySelector(".bo-main");
+    try {
+      await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
+    } catch (e) {
+      main.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+    }
     return;
   }
-  const page = route.split("?")[0];
   const handlers = {
     "#/bo": pageToday,
     "#/bo/naplo": pageLog,
@@ -59,6 +67,11 @@ export async function renderBackoffice(route) {
     "#/bo/listanaplo": pageListLog,
     "#/bo/beallitasok": pageSettings,
     "#/bo/valtozasnaplo": pageChangelog,
+    "#/bo/beosztas": (m) => pageRoster(m, route),
+    "#/bo/beosztas/honap": (m) => pageRosterMonth(m, route),
+    "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
+    "#/bo/uzenetek": pageMessages,
+    "#/bo/qr": (m) => pageQr(m, route),
   };
   const h = handlers[page] || pageToday;
   $app.innerHTML = shell(page, `<p class="muted">Betöltés…</p>`);
@@ -779,7 +792,7 @@ async function pageShifts(main) {
       .map(
         (s) => `<tr><td>${esc(s.user_name)}</td><td>${s.roles.map((r) => ROLE_LABEL[r]).join(" + ")}</td>
         <td>${fmtDateTime(s.started_at)}</td><td>${fmtDateTime(s.closed_at)}${s.closed_by_name && s.status === "vezeto_zarta" ? `<br><span class="small muted">${esc(s.closed_by_name)}</span>` : ""}</td>
-        <td><span class="pill ${s.unclosed ? "bad" : s.status === "nyitott" ? "warn" : "ok"}">${s.unclosed ? "lezáratlan" : SHIFT_STATUS[s.status]}</span></td>
+        <td><span class="pill ${s.unclosed ? "bad" : s.status === "nyitott" ? "warn" : "ok"}">${s.unclosed ? "lezáratlan" : SHIFT_STATUS[s.status]}</span>${s.unscheduled ? ` <span class="pill warn" title="Beosztás nélküli kezdés">beugrás</span>` : ""}</td>
         <td class="small">${esc(s.close_note || "")}</td>
         <td>${s.status === "nyitott" ? `<button class="secondary small-btn" data-close="${s.id}">Lezárás</button>` : ""}</td></tr>`,
       )
@@ -797,6 +810,27 @@ async function pageShifts(main) {
       }
     };
   }
+}
+
+// ---------------- QR-címkék berendezésenként ----------------
+
+async function pageQr(main, route) {
+  const q = new URLSearchParams(route.split("?")[1] || "");
+  const mode = q.get("m") === "a4" ? "a4" : "cimke";
+  const list = (await api("/api/fridge/equipment")).filter((e) => e.active);
+  main.innerHTML = `
+    <div class="row-between no-print"><h1>QR-címkék</h1><span class="inline-actions"><a class="button auto" href="#/bo/berendezesek">← Berendezések</a><button class="primary auto" id="print">Nyomtatás</button></span></div>
+    <div class="no-print">
+      <p class="muted">Ragaszd a címkét a hűtőre. A dolgozó a telefon kamerájával beolvassa, és rögtön az adott berendezés mérése nyílik meg (műszak közben).</p>
+      <div class="seg"><label><input type="radio" name="m" value="cimke" ${mode === "cimke" ? "checked" : ""}><span>Címkenyomtató (egy címke oldalanként)</span></label><label><input type="radio" name="m" value="a4" ${mode === "a4" ? "checked" : ""}><span>A4 lap, több címke</span></label></div>
+    </div>
+    <div class="qr-sheet ${mode}">${list
+      .map(
+        (e) => `<div class="qr-label"><img src="/api/fridge/equipment/${e.id}/qr.svg" alt="QR ${esc(e.code)}"><div class="qr-text"><b>${esc(e.code)}</b><span>${esc(e.name || "")}</span><span class="muted">${esc([e.location, e.limitText].filter(Boolean).join(" · "))}</span><span class="small">Beolvasás: mérés rögzítése</span></div></div>`,
+      )
+      .join("")}</div>`;
+  document.getElementById("print").onclick = () => window.print();
+  for (const r of main.querySelectorAll("input[name=m]")) r.onchange = () => (location.hash = `#/bo/qr?m=${r.value}`);
 }
 
 // ---------------- Jogosultságok ----------------
@@ -932,7 +966,7 @@ async function pageEquipment(main) {
     return prefix + ((used.length ? Math.max(...used) : 0) + 1);
   };
   main.innerHTML = `
-    <div class="row-between"><h1>Berendezések (törzsadat)</h1><button id="eq-new-btn" class="primary small-btn">+ Új eszköz</button></div>
+    <div class="row-between"><h1>Berendezések (törzsadat)</h1><span class="inline-actions"><a class="button auto" href="#/bo/qr">QR-címkék nyomtatása</a><button id="eq-new-btn" class="primary small-btn">+ Új eszköz</button></span></div>
     <section class="card" id="eq-new" hidden>
       <h2>Új eszköz</h2>
       <form id="eq-new-form">
@@ -1079,6 +1113,7 @@ async function pageSettings(main) {
         <label>Műszak előtti emlékeztetők (óra, vesszővel)<input name="muszak_elotti_emlekezteto_orak" value="${(s.muszak_elotti_emlekezteto_orak ?? [12, 1]).join(", ")}"></label>
         <label>Pultos kezdése nyitás előtt (perc)<input type="number" name="pultos_kezdes_perc_nyitas_elott" min="0" max="240" value="${s.pultos_kezdes_perc_nyitas_elott ?? 30}"></label>
         <label>Szakács kezdése nyitás előtt (perc)<input type="number" name="szakacs_kezdes_perc_nyitas_elott" min="0" max="240" value="${s.szakacs_kezdes_perc_nyitas_elott ?? 60}"></label>
+        <label>Hiányzó kezdés jelzése a vezetőnek (perc a beosztott kezdés után)<input type="number" name="hianyzo_kezdes_perc" min="1" max="240" value="${s.hianyzo_kezdes_perc ?? 15}"></label>
         <label>Ottfelejtett műszak emlékeztető zárás után (óra)<input type="number" name="ottfelejtett_muszak_ora_zaras_utan" min="1" max="24" value="${s.ottfelejtett_muszak_ora_zaras_utan ?? 3}"></label>
         <label class="chk"><input type="checkbox" name="reakcioido_kimutatas" ${s.reakcioido_kimutatas ? "checked" : ""}> Reakcióidő-kimutatás (bekapcsolás előtt a dolgozókat írásban tájékoztatni kell)</label>
       </div>
@@ -1143,6 +1178,7 @@ async function pageSettings(main) {
       muszak_elotti_emlekezteto_orak: f.muszak_elotti_emlekezteto_orak.value.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x)),
       pultos_kezdes_perc_nyitas_elott: Number(f.pultos_kezdes_perc_nyitas_elott.value),
       szakacs_kezdes_perc_nyitas_elott: Number(f.szakacs_kezdes_perc_nyitas_elott.value),
+      hianyzo_kezdes_perc: Number(f.hianyzo_kezdes_perc.value),
       ottfelejtett_muszak_ora_zaras_utan: Number(f.ottfelejtett_muszak_ora_zaras_utan.value),
       reakcioido_kimutatas: f.reakcioido_kimutatas.checked,
     };

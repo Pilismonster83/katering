@@ -1,5 +1,7 @@
 // Hűtő- és fagyasztónapló (CCP 1) határérték-figyeléssel.
 import { Hono } from "hono";
+import { notify, permHolders } from "../notify";
+import { qrSvg } from "../qr";
 import type { Actor, AppEnv, EquipmentRow, ShiftRow } from "../types";
 import { ROLE_AREA, WORK_ROLES, isAdmin, isLeader, parseJsonArray } from "../types";
 import { readJson } from "../context";
@@ -168,6 +170,30 @@ fridge.post("/measurements", async (c) => {
   }
   await db.batch(stmts);
 
+  // Eltérés-riasztás (4.5): akinél a Jogosultságok lapon be van kapcsolva.
+  if (deviationId) {
+    const alert = permHolders(c.env, a.unit.id, "riasztas").then((to) =>
+      notify(
+        c.env,
+        a.unit.id,
+        to.map((u) => ({
+          userId: u,
+          kind: "riasztas" as const,
+          title: `Eltérés: ${eq.code} ${value.toLocaleString("hu-HU")} °C`,
+          body: `${[eq.name, eq.location].filter(Boolean).join(" · ")}. Határérték: ${limitText(eq)}. Rögzítette: ${a.user.display_name}.${actionTaken ? ` Intézkedés: ${actionTaken}` : ""}`,
+          link: "#/m/elteresek",
+          dedupeKey: `riasztas:${deviationId}`,
+          escalate: true,
+        })),
+      ),
+    );
+    try {
+      c.executionCtx.waitUntil(alert.catch((e) => console.error("riasztas", e)));
+    } catch {
+      await alert.catch(() => {});
+    }
+  }
+
   return c.json({ id, status: ev.status, guidance: ev.guidance, recheckDueAt: recheckDue, late, slot, deviationId }, 201);
 });
 
@@ -294,6 +320,15 @@ fridge.get("/measurements", async (c) => {
     .bind(...args)
     .all();
   return c.json(results);
+});
+
+/** Berendezés QR-kódja: a cím a mérést nyitja meg a telefonon (#/m/meres/<id>). */
+fridge.get("/equipment/:id/qr.svg", async (c) => {
+  const a = c.get("actor");
+  const eq = await c.env.DB.prepare("SELECT id FROM equipment WHERE id = ? AND unit_id = ?").bind(c.req.param("id"), a.unit.id).first<{ id: string }>();
+  if (!eq) return c.json({ error: "Nincs ilyen berendezés." }, 404);
+  const url = `${new URL(c.req.url).origin}/#/m/meres/${eq.id}`;
+  return new Response(qrSvg(url), { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "private, max-age=86400" } });
 });
 
 fridge.get("/equipment", async (c) => {
