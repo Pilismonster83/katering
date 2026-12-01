@@ -6,6 +6,7 @@ const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
   ["#/bo/naplo", "Hűtőnapló", "admin"],
   ["#/bo/elteresek", "Eltérések", "admin"],
+  ["#/bo/selejtezes", "Selejtezés", "admin"],
   ["#/bo/listanaplo", "Listanapló", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
@@ -48,6 +49,7 @@ export async function renderBackoffice(route) {
     "#/bo/jogosultsagok": pagePeople,
     "#/bo/berendezesek": pageEquipment,
     "#/bo/listak": pageLists,
+    "#/bo/selejtezes": pageScrap,
     "#/bo/listanaplo": pageListLog,
     "#/bo/beallitasok": pageSettings,
     "#/bo/valtozasnaplo": pageChangelog,
@@ -359,6 +361,92 @@ async function pageListLog(main) {
   main.querySelector("#print").onclick = () => window.print();
 }
 
+// ---------------- Selejtezés ----------------
+
+const MAIL_TEXT = { nincs: "még nem ment ki", elkuldve: "elküldve", hiba: "hiba", nincs_beallitva: "nincs beállítva" };
+const qty = (n) => new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 3 }).format(n);
+
+async function pageScrap(main) {
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  if (q.get("id")) return scrapDetail(main, q.get("id"));
+  const status = q.get("status") || "nyitott";
+  const list = await api(`/api/scrap${status === "mind" ? "" : `?status=${status}`}`);
+  main.innerHTML = `
+    <h1>Selejtezési jegyzőkönyvek</h1>
+    <p class="muted small">A pultos vagy a szakács a telefonon rögzíti (az Eltérés bejelentésből vagy a hűtőmérésből). Admin hitelesíti: ekkor sorszámot kap, és PDF-ben e-mailben megy a könyvelésnek. Árat nem rögzítünk, az értéket a könyvelés adja.</p>
+    <div class="tabs">${["nyitott", "lezart", "mind"].map((x) => `<a href="#/bo/selejtezes?status=${x}" class="${x === status ? "active" : ""}">${{ nyitott: "Hitelesítésre vár", lezart: "Hitelesített", mind: "Mind" }[x]}</a>`).join("")}</div>
+    ${
+      list.length
+        ? `<section class="card"><table><thead><tr><th>Időpont</th><th>Ok</th><th>Rögzítette</th><th class="num">Tételek</th><th>Állapot</th><th>E-mail</th></tr></thead><tbody>${list
+            .map(
+              (r) => `<tr><td><a href="#/bo/selejtezes?id=${r.id}">${fmtDateTime(r.occurred_at)}</a></td><td>${esc(r.reason)}${r.location ? `<br><span class="muted small">${esc(r.location)}</span>` : ""}</td>
+              <td>${esc(r.created_by_name)}</td><td class="num">${r.item_count}</td>
+              <td>${r.status === "lezart" ? `<span class="pill kesz">${esc(r.number)}</span><br><span class="muted small">${esc(r.closed_by_name || "")}</span>` : `<span class="pill esedekes">hitelesítésre vár</span>`}</td>
+              <td>${r.status === "lezart" ? `<span class="pill ${r.mail_status === "elkuldve" ? "ok" : r.mail_status === "hiba" ? "bad" : "warn"}">${MAIL_TEXT[r.mail_status]}</span>` : ""}</td></tr>`,
+            )
+            .join("")}</tbody></table></section>`
+        : `<p class="muted">Nincs találat.</p>`
+    }`;
+}
+
+async function scrapDetail(main, id) {
+  const v = await api(`/api/scrap/${id}`);
+  const open = v.status === "nyitott";
+  main.innerHTML = `
+    <p class="no-print"><a href="#/bo/selejtezes">← Selejtezési jegyzőkönyvek</a></p>
+    <h1>Selejtezési jegyzőkönyv ${v.number ? esc(v.number) : `<span class="pill esedekes">hitelesítésre vár</span>`}</h1>
+    <section class="card">
+      <div class="grid2">
+        <div>
+          <p><span class="muted">Időpont:</span> ${fmtDateTime(v.occurredAt)}</p>
+          <p><span class="muted">Hol:</span> ${esc(v.location || "–")}</p>
+          <p><span class="muted">Ok:</span> ${esc(v.reason)}</p>
+          <p><span class="muted">Megsemmisítés:</span> ${esc(v.method)}</p>
+          ${v.note ? `<p><span class="muted">Megjegyzés:</span> ${esc(v.note)}</p>` : ""}
+          ${v.deviation ? `<p><span class="muted">Eltérés:</span> <a href="#/bo/elteresek?status=mind">${esc(v.deviation.title)}</a></p>` : ""}
+        </div>
+        <div>
+          <p><span class="muted">Rögzítette:</span> <b>${esc(v.createdBy.name)}</b>, ${fmtDateTime(v.createdAt)}</p>
+          <p><span class="muted">Hitelesítette:</span> ${v.closed ? `<b>${esc(v.closed.name)}</b>, ${fmtDateTime(v.closed.at)}` : "–"}</p>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Tételek</h2>
+      <table><thead><tr><th>#</th><th>Termék</th><th class="num">Mennyiség</th><th>Me.</th></tr></thead><tbody>${v.items
+        .map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.product)}</td><td class="num">${qty(i.quantity)}</td><td>${esc(i.unit)}</td></tr>`)
+        .join("")}</tbody></table>
+    </section>
+    <section class="card">
+      <div class="inline-actions">
+        ${open ? `<button class="primary auto" id="close">Hitelesítés és küldés a könyvelésnek</button><a class="button auto" href="#/m/selejt/szerkeszt/${v.id}">Szerkesztés</a>` : `<button class="secondary auto" id="resend">E-mail újraküldése</button>`}
+        <a class="button auto" href="/api/scrap/${v.id}/pdf" target="_blank" rel="noopener">${open ? "PDF-tervezet" : "PDF megnyitása"}</a>
+      </div>
+      ${
+        !open
+          ? `<div class="mailbox ${v.mail.status}"><b>E-mail: ${MAIL_TEXT[v.mail.status]}</b>${v.mail.at ? ` · ${fmtDateTime(v.mail.at)}` : ""}${v.mail.to.length ? `<br><span class="small">${v.mail.to.map(esc).join(", ")}</span>` : ""}${v.mail.error ? `<br><span class="small">${esc(v.mail.error)}</span>` : ""}</div>`
+          : !v.mailConfigured
+            ? `<p class="muted small">Ezen a példányon az e-mail küldés még nincs beállítva: hitelesítéskor a jegyzőkönyv sorszámot kap, a PDF letölthető, és a küldés később megismételhető.</p>`
+            : ""
+      }
+    </section>`;
+
+  const run = async (btn, path, ok) => {
+    btn.disabled = true;
+    try {
+      const r = await api(path, { body: {} });
+      const sent = r.mailResult.status === "elkuldve";
+      toast(sent ? ok(r) : `${ok(r)} Az e-mail nem ment ki: ${r.mailResult.error || MAIL_TEXT[r.mailResult.status]}`, sent ? "" : "warn");
+      scrapDetail(main, id);
+    } catch (ex) {
+      btn.disabled = false;
+      toast(ex.message, "bad");
+    }
+  };
+  main.querySelector("#close")?.addEventListener("click", (e) => run(e.target, `/api/scrap/${v.id}/close`, (r) => `Hitelesítve: ${r.number}.`));
+  main.querySelector("#resend")?.addEventListener("click", (e) => run(e.target, `/api/scrap/${v.id}/send`, () => "Újraküldés."));
+}
+
 function isoWeekday(day) {
   const w = new Date(day + "T12:00:00Z").getUTCDay();
   return w === 0 ? 7 : w;
@@ -457,6 +545,7 @@ async function pageDeviations(main) {
         ${d.description ? `<p>${esc(d.description)}</p>` : ""}
         <p class="small">${d.location ? `<b>Hol:</b> ${esc(d.location)} · ` : ""}${d.product ? `<b>Termék:</b> ${esc(d.product)}` : ""}</p>
         <p><b>Azonnali intézkedés:</b> ${esc(d.immediate_action || "–")}</p>
+        ${d.scrap_id ? `<p><a href="#/bo/selejtezes?id=${d.scrap_id}">Selejtezési jegyzőkönyv${d.scrap_number ? " " + esc(d.scrap_number) : " (nyitott)"} →</a></p>` : ""}
         ${
           d.status === "nyitott"
             ? `<form data-dev="${d.id}">
@@ -807,7 +896,29 @@ async function pageSettings(main) {
       </div>
       <p class="muted small">Az értesítések és a beosztás a 4. ütemben indulnak; az értékek már most beállíthatók.</p>
       <button class="primary" type="submit">Mentés</button>
+    </form>
+    <form id="sj" class="card">
+      <h2>Selejtezési jegyzőkönyv</h2>
+      <div class="filters">
+        <label class="grow">Címzettek (vesszővel)<input name="to" value="${esc((s.selejt_jkv_cimzettek ?? []).join(", "))}"></label>
+        <label>Feladó postafiók (Microsoft 365)<input name="from" type="email" value="${esc(s.selejt_jkv_felado ?? "")}"></label>
+      </div>
+      <p class="muted small">Lezáráskor a jegyzőkönyv PDF-ben megy a címzetteknek a feladó postafiókjából.</p>
+      <button class="primary" type="submit">Mentés</button>
     </form>`;
+  main.querySelector("#sj").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api("/api/admin/settings", {
+        method: "PUT",
+        body: { selejt_jkv_cimzettek: f.to.value.split(/[,;\s]+/).filter(Boolean), selejt_jkv_felado: f.from.value.trim() },
+      });
+      toast("Mentve.");
+    } catch (ex) {
+      toast(ex.message, "bad");
+    }
+  };
 
   main.querySelector("#unit").onsubmit = async (e) => {
     e.preventDefault();
@@ -858,7 +969,7 @@ async function pageSettings(main) {
 
 // ---------------- Változásnapló ----------------
 
-const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", checklist: "ellenőrző lista", checklist_item: "listatétel", checklist_run: "listakitöltés", keg_change: "hordócsere", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
+const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", checklist: "ellenőrző lista", checklist_item: "listatétel", checklist_run: "listakitöltés", keg_change: "hordócsere", scrap_report: "selejtezési jegyzőkönyv", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
 
 async function pageChangelog(main) {
   const entity = new URLSearchParams(location.hash.split("?")[1] || "").get("entity") || "";

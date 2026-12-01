@@ -1,6 +1,6 @@
 // Service worker: a felület héja offline is betölt. Az API-hívásokat nem gyorsítótárazzuk.
-const CACHE = "katering-shell-v5";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/lib.js", "/mobile.js", "/backoffice.js", "/manifest.webmanifest", "/icons/icon.svg"];
+const CACHE = "katering-shell-v6";
+const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/lib.js", "/mobile.js", "/backoffice.js", "/scrap.js", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

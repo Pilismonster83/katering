@@ -2,6 +2,7 @@
 import { $app, api, esc, flushOutbox, outboxCount } from "./lib.js";
 import { renderToday, renderDeviationsMobile, renderNewDeviation, renderChecklist } from "./mobile.js";
 import { renderBackoffice } from "./backoffice.js";
+import { renderScrapForm, renderScrapView } from "./scrap.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -76,6 +77,8 @@ export async function render() {
   if (route.startsWith("#/bo") && me.isLeader) return renderBackoffice(route);
   if (route === "#/m/elteresek") return renderDeviationsMobile();
   if (route === "#/m/uj-elteres") return renderNewDeviation();
+  if (route.startsWith("#/m/selejt/uj") || route.startsWith("#/m/selejt/szerkeszt/")) return renderScrapForm(route);
+  if (route.startsWith("#/m/selejt/")) return renderScrapView(route.split("/").pop());
   if (route.startsWith("#/m/lista?") || route.startsWith("#/m/kitoltes/")) return renderChecklist(route);
   if (!canWork(me)) return go(me.isLeader ? "#/bo" : "#/fiok");
   return renderToday();

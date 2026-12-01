@@ -225,3 +225,16 @@ button.auto { width: auto; }
 td.tick { width: 28px; }
 table.edit .wd input, .wd input { min-width: 0; width: 16px; height: 16px; }
 .wd { flex-wrap: nowrap; gap: 4px; }
+
+/* Selejtezési jegyzőkönyv */
+.sc-item { border-bottom: 1px solid var(--line); padding: 8px 0; display: grid; gap: 6px; }
+.sc-item:last-child { border-bottom: 0; }
+.sc-qty { display: grid; grid-template-columns: 1fr 110px 40px; gap: 6px; align-items: center; }
+.card.alert-warn { border-left: 6px solid #e0a800; }
+
+td.num, th.num { text-align: right; white-space: nowrap; }
+.mailbox { padding: 10px 12px; border-radius: 10px; background: #f6f6f4; margin-top: 10px; }
+.mailbox.hiba { background: #fde7e7; }
+.mailbox.elkuldve { background: #e3f2e5; }
+a.button.auto { width: auto; display: inline-block; margin-top: 0; padding: 10px 16px; }
+.inline-actions button.auto { margin-top: 0; }

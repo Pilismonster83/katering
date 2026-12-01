@@ -37,7 +37,8 @@ Később: percenkénti időzített futtatás (feladatok, emlékeztetők), web pu
    - Név: `Katering`, *Accounts in this organizational directory only* (egytenantos)
    - Redirect URI (Web): `https://www.katering.mtb.group/auth/callback` (helyi teszthez: `http://localhost:8787/auth/callback`)
    - Certificates & secrets → új client secret
-   - API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated) – alapból elég
+   - API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated) a belépéshez
+   - A selejtezési jegyzőkönyv e-mailjéhez: `Mail.Send` (Microsoft Graph, **application**) + *Grant admin consent*. Ezt korlátozd egyetlen postafiókra (hello@kiskopar.hu), hogy az app máséval ne küldhessen: Exchange Online PowerShellben `New-ApplicationAccessPolicy -AppId <client ID> -PolicyScopeGroupId hello@kiskopar.hu -AccessRight RestrictAccess -Description "Katering: csak hello@"` (vagy az újabb *RBAC for Applications* szerepkör-hozzárendeléssel). A feladó és a címzettek a backoffice → Beállítások → Selejtezési jegyzőkönyv részben módosíthatók.
    - Az *Application (client) ID* kerüljön a `wrangler.jsonc` → `ENTRA_CLIENT_ID` mezőbe
 2. **D1 adatbázis:** `npx wrangler d1 create katering`, a kapott azonosító a `wrangler.jsonc` → `database_id` mezőbe, majd `npm run db:migrate:remote`.
 3. **Titok:** `npx wrangler secret put ENTRA_CLIENT_SECRET` (csak itt, soha ne a repóba vagy chatbe).

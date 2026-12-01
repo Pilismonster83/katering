@@ -1,6 +1,7 @@
 // Telefonos nézet: Mai teendőim, műszak, hűtőmérés, eltérések.
 import { $app, api, enqueue, esc, fmtC, fmtDate, fmtTime, fmtDateTime, outsideLimits, parseNumber, sendMeasurement, toast, uuid, STATUS_LABEL, SLOT_LABEL } from "./lib.js";
 import { state, go, reloadMe, render } from "./app.js";
+import { pendingScrapCard } from "./scrap.js";
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 const roleText = (roles) => roles.map((r) => ROLE_LABEL[r] || r).join(" + ");
@@ -9,9 +10,14 @@ const STATE_TEXT = { kesz: "kész", var: "később", esedekes: "esedékes", kesi
 
 export async function renderToday() {
   $app.innerHTML = `<p class="muted">Betöltés…</p>`;
-  let shiftInfo, today, board;
+  let shiftInfo, today, board, pendingScrap;
   try {
-    [shiftInfo, today, board] = await Promise.all([api("/api/shift"), api("/api/fridge/today"), api("/api/tasks")]);
+    [shiftInfo, today, board, pendingScrap] = await Promise.all([
+      api("/api/shift"),
+      api("/api/fridge/today"),
+      api("/api/tasks"),
+      api("/api/scrap/pending").catch(() => []),
+    ]);
   } catch (e) {
     $app.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     return;
@@ -76,6 +82,7 @@ export async function renderToday() {
   $app.innerHTML = `
     <h1 class="page-title">Mai teendőim</h1>
     ${shiftCard}
+    ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
     ${
       today.openDeviations
@@ -96,6 +103,7 @@ export async function renderToday() {
       <h2>Eltérés</h2>
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>
       <a class="button" href="#/m/elteresek">Eltérések listája</a>
+      <a class="button" href="#/m/selejt/uj">Selejtezési jegyzőkönyv</a>
     </section>
     <div id="sheet"></div>`;
 
@@ -454,6 +462,10 @@ function openMeasureSheet(e, today) {
       if (r.queued) toast("Nincs kapcsolat – a mérést a telefon tárolja, és elküldi, amint lehet.", "warn");
       else if (r.status === "megfelelo") toast(`${q.code}: ${fmtC(value)} – rendben.`);
       else toast(`${q.code}: ${STATUS_LABEL[r.status]} rögzítve, eltérés megnyitva.${r.recheckDueAt ? " Újramérés: " + fmtTime(r.recheckDueAt) : ""}`, "warn");
+      if (r.status === "selejt" && r.deviationId) {
+        const ok = `${q.code} ${q.name || ""}: ${fmtC(value)}, a selejtezési küszöb fölött`.replace(/\s+:/, ":");
+        return go(`#/m/selejt/uj?${new URLSearchParams({ dev: r.deviationId, loc: [q.code, q.name, q.location].filter(Boolean).join(" · "), ok })}`);
+      }
       renderToday();
     } catch (e) {
       btn.disabled = false;
@@ -485,6 +497,11 @@ export async function renderDeviationsMobile() {
         <b>${esc(d.title)}</b><br>
         <span class="muted small">${fmtDateTime(d.occurred_at)} · ${esc(d.reported_by_name || "")}${d.location ? " · " + esc(d.location) : ""}</span>
         ${d.immediate_action ? `<p><span class="muted">Intézkedés:</span> ${esc(d.immediate_action)}</p>` : ""}
+        ${
+          d.scrap_id
+            ? `<a href="#/m/selejt/${d.scrap_id}">Selejtezési jegyzőkönyv${d.scrap_number ? " " + esc(d.scrap_number) : ""} →</a>`
+            : `<a href="#/m/selejt/uj?${new URLSearchParams({ dev: d.id, loc: d.location || "", ok: d.title })}">+ Selejtezési jegyzőkönyv</a>`
+        }
       </section>`,
       )
       .join("")}
@@ -513,6 +530,7 @@ export async function renderNewDeviation() {
       <input name="product" value="${esc(draft.product)}">
       <label>Azonnali intézkedés (kötelező)</label>
       <textarea name="immediateAction" rows="3" required>${esc(draft.immediateAction)}</textarea>
+      <label class="chk"><input type="checkbox" name="selejt" ${draft.selejt ? "checked" : ""}> Terméket selejteztünk: selejtezési jegyzőkönyvet is felveszek</label>
       <button class="primary big" type="submit">Bejelentés</button>
       <p class="muted small">A félig kitöltött űrlapot a rendszer megőrzi.</p>
       <p class="error" id="derr"></p>
@@ -530,10 +548,16 @@ export async function renderNewDeviation() {
     e.preventDefault();
     clearTimeout(t);
     try {
-      await api("/api/deviations", { body: Object.fromEntries(new FormData(form)) });
+      const body = Object.fromEntries(new FormData(form));
+      const r = await api("/api/deviations", { body });
       await api(`/api/drafts/${DRAFT_KEY}`, { method: "DELETE" }).catch(() => {});
-      toast("Az eltérést rögzítettük; a HACCP-felelős lezárja.");
-      go("#/m/elteresek");
+      if (body.selejt) {
+        toast("Az eltérést rögzítettük. Most add meg a selejtezett termékeket.");
+        go(`#/m/selejt/uj?${new URLSearchParams({ dev: r.id, loc: body.location || "", ok: body.title })}`);
+      } else {
+        toast("Az eltérést rögzítettük; a HACCP-felelős lezárja.");
+        go("#/m/elteresek");
+      }
     } catch (ex) {
       document.getElementById("derr").textContent = ex.message;
     }
