@@ -16,7 +16,17 @@ const $topbar = document.querySelector(".topbar");
 export const state = { me: null };
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker
+    .register("/sw.js")
+    .then((reg) => setInterval(() => reg.update().catch(() => {}), 30 * 60_000))
+    .catch(() => {});
+  // Új változat telepítésekor (az új service worker átveszi a vezérlést) a nyitott alkalmazás egyszer újratölt,
+  // így a telefonon nem marad a régi felület. Az első telepítéskor nincs előző vezérlő, ott nem töltünk újra.
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) return (hadController = true);
+    location.reload();
+  });
   // Értesítésre koppintva a már nyitott alkalmazás a megfelelő oldalra lép.
   navigator.serviceWorker.addEventListener("message", (e) => {
     if (e.data?.type === "open" && typeof e.data.hash === "string" && e.data.hash.startsWith("#/")) location.hash = e.data.hash;

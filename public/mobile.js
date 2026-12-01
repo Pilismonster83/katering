@@ -107,6 +107,7 @@ export async function renderToday({ openEq = null } = {}) {
     ${unseenCard(unseen)}
     ${pendingScrapCard(pendingScrap)}
     ${canMeasure ? tasksCard(board) : ""}
+    ${cashCard(cashToday)}
     ${
       today.openDeviations
         ? `<a class="card alert" href="#/m/elteresek"><b>${today.openDeviations} nyitott eltérés</b><span class="muted"> – megnézem</span></a>`
@@ -123,7 +124,6 @@ export async function renderToday({ openEq = null } = {}) {
       }
     </section>
     ${haccpCard(haccpOpen)}
-    ${cashCard(cashToday)}
     <section class="card">
       <h2>Eltérés</h2>
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>
