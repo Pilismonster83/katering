@@ -1,0 +1,186 @@
+// Percenkénti időzített futás (4.5, 4.6): feladat-emlékeztető, műszak előtti emlékeztető, hiányzó kezdés,
+// meg nem nyitott értesítés ismétlése és továbbítása.
+import type { Env, UnitRow } from "./types";
+import { ROLE_AREA } from "./types";
+import { addDays, localParts } from "./time";
+import { computeTasks, type Area } from "./lists";
+import { admins, inShift, notify, permHolders, pushAndMark, type NewNotif } from "./notify";
+import { DAY_NAMES, parseSnap, slotSpan, weekRow, weekStartOf, type SnapSlot } from "./roster";
+import { setting } from "./settings";
+
+const MIN = 60_000;
+
+export async function runScheduled(env: Env, now = new Date()): Promise<Record<string, number>> {
+  const units = (await env.DB.prepare("SELECT * FROM units").all<UnitRow>()).results;
+  const out: Record<string, number> = { feladat: 0, emlekezteto: 0, hianyzo: 0, ismetles: 0, tovabbitas: 0 };
+  for (const u of units) {
+    const parts = await Promise.allSettled([taskReminders(env, u, now), shiftReminders(env, u, now), missedStarts(env, u, now), escalate(env, u, now)]);
+    parts.forEach((p, i) => {
+      if (p.status === "rejected") console.error("cron", i, p.reason);
+    });
+    const [t, r, m, e] = parts.map((p) => (p.status === "fulfilled" ? p.value : null));
+    out.feladat += (t as number) ?? 0;
+    out.emlekezteto += (r as number) ?? 0;
+    out.hianyzo += (m as number) ?? 0;
+    if (e) {
+      out.ismetles += (e as { repeated: number }).repeated;
+      out.tovabbitas += (e as { forwarded: number }).forwarded;
+    }
+  }
+  return out;
+}
+
+/** Feladat-emlékeztető annak, aki az adott szerepben műszakban van: esedékességkor és késéskor, egyszer. */
+async function taskReminders(env: Env, unit: UnitRow, now: Date): Promise<number> {
+  const shift = await inShift(env, unit.id);
+  if (!shift.length) return 0;
+  const areas = [...new Set(shift.flatMap((s) => s.roles.map((r) => ROLE_AREA[r])))] as Area[];
+  const board = await computeTasks(env, unit, now, areas);
+  const t0 = now.getTime();
+  const items: NewNotif[] = [];
+  for (const t of board.tasks) {
+    let state: "esedekes" | "kesik" | null = null;
+    // Csak frissen esedékessé vagy késővé vált feladatról szólunk (utólag nem árasztjuk el a műszakot).
+    if (t.state === "kesik" && t.lateAt && t0 - new Date(t.lateAt).getTime() < 60 * MIN) state = "kesik";
+    else if (t.state === "esedekes" && t.daily && t.dueAt && t0 - new Date(t.dueAt).getTime() < 30 * MIN) state = "esedekes";
+    if (!state) continue;
+    for (const s of shift) {
+      if (!s.roles.some((r) => ROLE_AREA[r] === t.area)) continue;
+      items.push({
+        userId: s.userId,
+        kind: "feladat",
+        title: `${state === "kesik" ? "Késik" : "Esedékes"}: ${t.title}`,
+        body: t.detail,
+        link: "#/",
+        dedupeKey: `feladat:${board.day}:${t.key}:${state}`,
+        escalate: state === "kesik",
+      });
+    }
+  }
+  return (await notify(env, unit.id, items)).length;
+}
+
+/** Közzétett műszakhelyek a megadott napokra. */
+async function publishedSlots(env: Env, unitId: string, days: string[]): Promise<SnapSlot[]> {
+  const out: SnapSlot[] = [];
+  for (const ws of [...new Set(days.map(weekStartOf))]) {
+    const snap = parseSnap(await weekRow(env, unitId, ws));
+    if (snap) out.push(...snap.filter((s) => days.includes(s.day)));
+  }
+  return out;
+}
+
+/** Emlékeztető műszak előtt (Beállítások: pl. 12 és 1 órával), a beosztottnak. */
+async function shiftReminders(env: Env, unit: UnitRow, now: Date): Promise<number> {
+  const hoursBefore = await setting<number[]>(env, unit.id, "muszak_elotti_emlekezteto_orak", [12, 1]);
+  if (!hoursBefore.length) return 0;
+  const today = localParts(now, unit.timezone).day;
+  const max = Math.max(...hoursBefore);
+  const days = Array.from({ length: Math.ceil(max / 24) + 2 }, (_, i) => addDays(today, i));
+  const slots = (await publishedSlots(env, unit.id, days)).filter((s) => s.userId);
+  const items: NewNotif[] = [];
+  for (const s of slots) {
+    const start = slotSpan(s, unit.timezone).start.getTime();
+    for (const h of hoursBefore) {
+      const at = start - h * 3600_000;
+      // Az időpont elérésekor, legfeljebb fél óra késéssel (újraindításnál ne menjen ki régi emlékeztető).
+      if (now.getTime() < at || now.getTime() > at + 30 * MIN || now.getTime() >= start) continue;
+      items.push({
+        userId: s.userId!,
+        kind: "emlekezteto",
+        title: `Műszakod lesz: ${DAY_NAMES[new Date(s.day + "T12:00:00Z").getUTCDay() || 7]} ${s.start}–${s.end}`,
+        body: `${s.role === "pultos" ? "Pultos" : "Szakács"}${s.note ? ` · ${s.note}` : ""}`,
+        link: `#/m/beosztas?het=${weekStartOf(s.day)}`,
+        dedupeKey: `emlekezteto:${s.id}:${s.day}:${s.start}:${h}`,
+      });
+    }
+  }
+  return (await notify(env, unit.id, items)).length;
+}
+
+/** Hiányzó kezdés: a beosztott a kezdés után beállítható idővel sem indította el a műszakját → értesítés a vezetőnek. */
+async function missedStarts(env: Env, unit: UnitRow, now: Date): Promise<number> {
+  const grace = await setting<number>(env, unit.id, "hianyzo_kezdes_perc", 15);
+  const today = localParts(now, unit.timezone).day;
+  const slots = (await publishedSlots(env, unit.id, [addDays(today, -1), today])).filter((s) => s.userId);
+  let n = 0;
+  for (const s of slots) {
+    const sp = slotSpan(s, unit.timezone);
+    if (now.getTime() < sp.start.getTime() + grace * MIN || now.getTime() > sp.end.getTime()) continue;
+    const row = await env.DB.prepare("SELECT missed_alert_at, user_id FROM roster_slots WHERE id = ?").bind(s.id).first<{ missed_alert_at: string | null; user_id: string | null }>();
+    if (!row || row.missed_alert_at || row.user_id !== s.userId) continue;
+    const started = await env.DB.prepare("SELECT 1 FROM shifts WHERE user_id = ? AND unit_id = ? AND (status = 'nyitott' OR started_at >= ?) LIMIT 1")
+      .bind(s.userId, unit.id, new Date(sp.start.getTime() - 3 * 3600_000).toISOString())
+      .first();
+    if (started) continue;
+    await env.DB.prepare("UPDATE roster_slots SET missed_alert_at = ? WHERE id = ?").bind(now.toISOString(), s.id).run();
+    const who = await env.DB.prepare("SELECT display_name FROM users WHERE id = ?").bind(s.userId).first<{ display_name: string }>();
+    const to = await admins(env, unit.id);
+    n += (
+      await notify(
+        env,
+        unit.id,
+        to.map((u) => ({
+          userId: u,
+          kind: "hianyzo" as const,
+          title: `Nem kezdte el a műszakot: ${who?.display_name ?? "?"}`,
+          body: `${s.role === "pultos" ? "Pultos" : "Szakács"}, ${s.day} ${s.start}–${s.end}. A kezdés óta ${grace} perc eltelt.`,
+          link: "#/bo/muszakok",
+          dedupeKey: `hianyzo:${s.id}:${s.day}`,
+        })),
+      )
+    ).length;
+  }
+  return n;
+}
+
+/** Meg nem nyitott értesítés: a beállított idő után egyszer ismétel, újabb idő után továbbítja. */
+async function escalate(env: Env, unit: UnitRow, now: Date): Promise<{ repeated: number; forwarded: number }> {
+  const mins = await setting<number>(env, unit.id, "ertesites_ismetles_perc", 10);
+  const limit = new Date(now.getTime() - mins * MIN).toISOString();
+  const old = new Date(now.getTime() - 24 * 3600_000).toISOString();
+  const toRepeat = (
+    await env.DB.prepare(
+      "SELECT id, user_id FROM notifications WHERE unit_id = ? AND escalate = 1 AND opened_at IS NULL AND repeated_at IS NULL AND created_at <= ? AND created_at > ? LIMIT 50",
+    )
+      .bind(unit.id, limit, old)
+      .all<{ id: string; user_id: string }>()
+  ).results;
+  for (const r of toRepeat) {
+    await env.DB.prepare("UPDATE notifications SET repeated_at = ? WHERE id = ?").bind(now.toISOString(), r.id).run();
+    await pushAndMark(env, r.user_id, [r.id]);
+  }
+  const toForward = (
+    await env.DB.prepare(
+      `SELECT n.id, n.user_id, n.title, n.link, u.display_name FROM notifications n JOIN users u ON u.id = n.user_id
+       WHERE n.unit_id = ? AND n.escalate = 1 AND n.opened_at IS NULL AND n.repeated_at IS NOT NULL AND n.repeated_at <= ? AND n.forwarded_at IS NULL AND n.created_at > ? LIMIT 50`,
+    )
+      .bind(unit.id, limit, old)
+      .all<{ id: string; user_id: string; title: string; link: string | null; display_name: string }>()
+  ).results;
+  let forwarded = 0;
+  if (toForward.length) {
+    const fw = await permHolders(env, unit.id, "tovabbitott");
+    for (const r of toForward) {
+      await env.DB.prepare("UPDATE notifications SET forwarded_at = ? WHERE id = ?").bind(now.toISOString(), r.id).run();
+      forwarded += (
+        await notify(
+          env,
+          unit.id,
+          fw
+            .filter((u) => u !== r.user_id)
+            .map((u) => ({
+              userId: u,
+              kind: "tovabbitas" as const,
+              title: `${r.display_name} nem nyitotta meg: ${r.title}`,
+              body: `Az értesítést ${mins} perc után megismételtük, ${r.display_name} azóta sem nyitotta meg.`,
+              link: r.link,
+              sourceId: r.id,
+              dedupeKey: `tovabbitas:${r.id}`,
+            })),
+        )
+      ).length;
+    }
+  }
+  return { repeated: toRepeat.length, forwarded };
+}

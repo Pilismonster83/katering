@@ -15,6 +15,10 @@ import { scrap } from "./routes/scrap";
 import { files } from "./routes/files";
 import { journal } from "./routes/journal";
 import { incidents } from "./routes/incidents";
+import { roster } from "./routes/roster";
+import { notifications, push, messages } from "./routes/notifications";
+import { runScheduled } from "./cron";
+import type { Env } from "./types";
 
 const app = new Hono<AppEnv>();
 
@@ -62,6 +66,10 @@ api.route("/scrap", scrap);
 api.route("/files", files);
 api.route("/journal", journal);
 api.route("/incidents", incidents);
+api.route("/roster", roster);
+api.route("/notifications", notifications);
+api.route("/push", push);
+api.route("/messages", messages);
 api.route("/admin/lists", adminLists);
 api.route("/admin", admin);
 api.route("/reports", reports);
@@ -74,4 +82,10 @@ app.onError((err, c) => {
   return c.json({ error: "Váratlan hiba történt." }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Percenkénti időzített futás: emlékeztetők, hiányzó kezdés, értesítés ismétlése és továbbítása.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runScheduled(env).then((r) => console.log("cron", JSON.stringify(r))));
+  },
+} satisfies ExportedHandler<Env>;

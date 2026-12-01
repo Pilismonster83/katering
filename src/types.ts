@@ -82,6 +82,7 @@ export interface UnitRow {
   felir: string | null;
   timezone: string;
   opening_hours: string; // JSON
+  logo?: string | null;
 }
 
 export interface EquipmentRow {

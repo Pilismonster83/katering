@@ -5,7 +5,7 @@ import { loadSessionUser } from "./auth/session";
 
 /**
  * Betölti a belépett felhasználót és az egységbeli jogait.
- * Egység: az `x-unit` fejléc, ha a felhasználó tagja (szuperadmin bármelyik), különben az első tagsága.
+ * Egység: az `x-unit` fejléc vagy a `katering_unit` süti (egységváltó), ha a felhasználó tagja (szuperadmin bármelyik), különben az első tagsága.
  * Minden adat egységhez tartozik; a lekérdezések az actor.unit.id-re szűrnek (5. fejezet, 12. szabály).
  */
 export const requireActor: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -13,7 +13,7 @@ export const requireActor: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!user) return c.json({ error: "Nincs belépve." }, 401);
   c.set("user", user);
 
-  const wanted = c.req.header("x-unit");
+  const wanted = c.req.header("x-unit") ?? /(?:^|;\s*)katering_unit=([\w-]{1,64})/.exec(c.req.header("cookie") ?? "")?.[1];
   const memberships = (
     await c.env.DB.prepare("SELECT * FROM memberships WHERE user_id = ? ORDER BY unit_id").bind(user.id).all<MembershipRow>()
   ).results;

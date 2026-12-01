@@ -23,8 +23,8 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Később (2–4. ütem): percenkénti időzített futtatás a feladatokhoz és emlékeztetőkhöz.
-  // "triggers": { "crons": ["* * * * *"] },
+  // Percenkénti időzített futtatás: emlékeztetők, hiányzó kezdés, értesítés ismétlése és továbbítása (4. ütem).
+  "triggers": { "crons": ["* * * * *"] },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "katering-fajlok" }],
   "vars": {
     "APP_URL": "https://www.katering.mtb.group",

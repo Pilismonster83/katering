@@ -24,7 +24,17 @@ me.get("/me", async (c) => {
       username: a.user.username,
       mustChangePassword: a.user.auth_method === "password" && !!a.user.must_change_password,
     },
-    unit: { id: a.unit.id, name: a.unit.name },
+    unit: { id: a.unit.id, name: a.unit.name, logo: a.unit.logo ?? null },
+    // Egységváltó: a tagságok egységei (szuperadmin: mind).
+    units: (
+      await c.env.DB.prepare(
+        a.isSuperadmin
+          ? "SELECT id, name, logo FROM units ORDER BY name"
+          : "SELECT u.id, u.name, u.logo FROM units u JOIN memberships m ON m.unit_id = u.id WHERE m.user_id = ? ORDER BY u.name",
+      )
+        .bind(...(a.isSuperadmin ? [] : [a.user.id]))
+        .all<{ id: string; name: string; logo: string | null }>()
+    ).results,
     leaderRole: a.isSuperadmin ? "superadmin" : a.leaderRole,
     leaderLabel: a.isSuperadmin ? LEADER_LABELS.superadmin : a.leaderRole ? LEADER_LABELS[a.leaderRole] : null,
     workRoles: a.workRoles.map((r) => ({ id: r, label: WORK_ROLE_LABELS[r] })),
