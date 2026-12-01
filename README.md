@@ -7,14 +7,29 @@ A Kiskopár Bisztró HACCP eljárásrendjének (HACCP-ER-01) digitális naplója
 | Rész | Megoldás |
 |---|---|
 | Futtatás | Cloudflare Worker (Hono) + statikus felület (Workers Static Assets) |
-| Adatbázis | Cloudflare D1 (`migrations/`) |
-| Felület | Build nélküli PWA (`public/`): telefonra telepíthető, egy app mobil és back-office nézettel |
-| Belépés – vezetők | Microsoft-fiók (Entra ID, OAuth2 v2.0 + PKCE), az MTB-s tenant (`9fab2fd7-…`), ugyanaz, mint az MTB One-nál; mtb.group és kiskopar.hu fiókok |
-| Belépés – dolgozók | Felhasználónév + jelszó (PBKDF2), saját mobilon; első belépéskor kötelező jelszócsere, 5 hibás próbálkozás után 15 perc zárolás |
-| Munkamenet | `__Host-` HttpOnly süti, 30 nap, a D1-ben tárolt hash-sel; letiltás vagy jelszó-visszaállítás minden munkamenetet töröl |
-| Védelem | CSP, same-origin ellenőrzés minden módosító kérésnél, változásnapló (`audit_log`) |
+| Adatbázis | Cloudflare D1 (`migrations/`) – minden adat egységhez (telephelyhez) tartozik |
+| Felület | Build nélküli PWA (`public/`): telefonra telepíthető, egy app telefonos és backoffice nézettel |
+| Belépés – vezetők, könyvelő | Microsoft-fiók (Entra ID, OAuth2 v2.0 + PKCE), az MTB-s tenant (`9fab2fd7-…`); csak előre felvett fiók léphet be |
+| Belépés – dolgozók | Felhasználónév + jelszó (PBKDF2) saját telefonon; első jelszót az admin adja ki, első belépéskor kötelező csere; 5 hibás próbálkozás után 15 perc zárolás |
+| Munkamenet | 30 napos, használatkor megújuló `__Host-` süti; a backoffice-ból azonnal visszavonható |
+| Védelem | CSP, same-origin ellenőrzés minden módosító kérésnél, jogosultság mindig a kiszolgálón |
 
-Szerepkörök (az eljárásrend 3. fejezete szerint): admin, üzletvezető – HACCP-felelős, konyhafelelős, sushi-felelős, műszakvezető pultos, dolgozó. Felhasználót az admin és a HACCP-felelős vehet fel; Microsoft-fiókos felhasználót e-mail cím alapján előre fel kell venni, az első belépéskor kötődik össze a fiókkal.
+### Szerepek (specifikáció 2.1)
+
+- **Munkaszerep:** pultos (pulti berendezések), szakács (konyhai berendezések). Akinek kettő van, műszakkezdéskor választ; „Mindkettő” és szerepváltás csak *Kombinált műszak* joggal.
+- **Kiegészítő jogok:** sushi-felelős, műszakfelelős, kombinált műszak, eltérés-riasztás, továbbított értesítés, kasszazárás, rendezvényfelelős.
+- **Vezetői szerep:** szuperadmin (ügyvezető), admin (üzletvezető, HACCP-felelős), könyvelő-bérszámfejtő. Vezetői szerepet csak a szuperadmin ad.
+
+### 1. ütem tartalma
+
+- Egység, induló személyek (2.5) és berendezések (4.1): `migrations/0002_kiskopar_indulo_adatok.sql`
+- **Műszak** (2.3): kezdés szerepválasztással, folytatás kijelentkezés után is, szándékos lezárás (el nem végzett feladatnál indoklással), lezáratlan műszak jelölése másnap nyitástól, vezetői lezárás; szerepváltás naplózva
+- **Hűtő- és fagyasztónapló** (CCP 1): nyitási és zárási mérés, határérték-figyelés (eltérés → kötelező intézkedés, automatikus M11-bejegyzés, 1 órás újramérés; selejtküszöb fölött selejtezési útmutató), utólagos rögzítés jelölése, javítás csak új bejegyzéssel és indoklással, offline puffer a telefonon
+- **Eltérésnapló** (M11): automatikus és kézi felvétel, ok és megelőzés, lezárás csak admin joggal
+- **Backoffice:** mai állapot, hűtőnapló szűréssel, eltérések, műszakok, **Jogosultságok**, **Beállítások** (egység, nyitvatartás, rendkívüli zárva tartás, értesítési alapértékek), berendezések, **változásnapló** (ki, mikor, melyik mező, régi → új érték)
+- **Kimutatás:** időszakra, nyomtatható A4-es nézet („Nyomtatás / mentés PDF-ként”), fejlécben a cégadatok és a FELIR-szám
+
+Később: percenkénti időzített futtatás (feladatok, emlékeztetők), web push, további naplók – lásd a specifikáció 8. fejezetét.
 
 ## Első telepítés (egyszer)
 
@@ -26,8 +41,25 @@ Szerepkörök (az eljárásrend 3. fejezete szerint): admin, üzletvezető – H
    - Az *Application (client) ID* kerüljön a `wrangler.jsonc` → `ENTRA_CLIENT_ID` mezőbe
 2. **D1 adatbázis:** `npx wrangler d1 create katering`, a kapott azonosító a `wrangler.jsonc` → `database_id` mezőbe, majd `npm run db:migrate:remote`.
 3. **Titok:** `npx wrangler secret put ENTRA_CLIENT_SECRET` (csak itt, soha ne a repóba vagy chatbe).
-4. **Első admin:** a `BOOTSTRAP_ADMIN_EMAILS` változóba a vezetők Microsoft e-mail címe (vesszővel). Első Microsoft-belépéskor admin szerepet kapnak; utána a lista kiüríthető.
+4. **Induló adatok:** a migráció felveszi a Kiskopár Bisztrót, az induló személyeket (Széles Ákos szuperadmin) és a berendezéseket. A dolgozók első jelszavát az admin adja ki a Jogosultságok lapon.
 5. **Telepítés:** `npm run deploy`. A `www.katering.mtb.group` Custom Domain akkor jön létre, ha az `mtb.group` zóna ugyanabban a Cloudflare-fiókban van.
+
+## Tesztpéldány (kipróbáláshoz)
+
+Külön Worker (`katering-teszt`) és külön D1 (`katering-teszt`), `workers.dev` címen; az éles adatokhoz nem nyúl. Belépés jelszavas próbafiókokkal (Microsoft-belépés itt nincs bekötve).
+
+```bash
+npm install
+npx wrangler login                       # böngészőben a cégcsoport Cloudflare-fiókjával
+npx wrangler d1 create katering-teszt    # a kapott azonosító a wrangler.jsonc → env.teszt → database_id mezőbe
+npm run teszt:migrate
+npm run teszt:deploy                     # a végén kiírja a https://katering-teszt.<…>.workers.dev címet
+npm run teszt:fiokok                     # próbafiókok véletlen jelszóval, csak a saját gépen jelennek meg
+```
+
+GitHubról is telepíthető (helyi Node.js nélkül): a repó titkai közé kell a `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, D1: Edit jogosultsággal) és a `CLOUDFLARE_ACCOUNT_ID`, utána a `teszt-peldany` ágra pusholás indítja a `.github/workflows/teszt-telepites.yml` folyamatot. A próbafiókok jelszava ilyenkor a futás összegzésében jelenik meg, és első belépéskor cserélni kell. Új próbafiók-jelszavakat az a push kér, amelynek commit üzenetében szerepel a `[fiokok]` jelölés; a többi push csak frissíti a kódot és az adatbázis-sémát.
+
+Próbafiókok: `tesztadmin` (szuperadmin, mobilon is dolgozhat), `farkas.nikolett` (pultos + szakács), `kotyuk.beatrix` (szakács), `thuma.zsofia` (pultos). A `teszt:fiokok` újrafuttatva új jelszavakat ad. Törlés: `npx wrangler delete --env teszt` és `npx wrangler d1 delete katering-teszt`.
 
 ## Helyi fejlesztés
 
@@ -38,12 +70,13 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Első jelszavas felhasználó helyben:
+Helyi próbához (Microsoft-belépés nélkül) adj jelszót egy induló dolgozónak, vagy vegyél fel egy jelszavas teszt-admint:
 
 ```bash
 H=$(node scripts/hash-password.mjs 'legalabb-10-karakter')
 npx wrangler d1 execute katering --local --command \
-  "INSERT INTO users (id,display_name,auth_method,username,password_hash,role) VALUES ('u-admin','Admin','password','admin','$H','admin')"
+  "INSERT INTO users (id,display_name,auth_method,username,password_hash,must_change_password) VALUES ('u-teszt','Teszt Admin','password','tesztadmin','$H',0);
+   INSERT INTO memberships (user_id,unit_id,leader_role) VALUES ('u-teszt','kiskopar','admin');"
 ```
 
 Ellenőrzés: `npm run typecheck` és `npm test`.
