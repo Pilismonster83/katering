@@ -8,6 +8,7 @@ import { renderNewIncident, renderIncidentsMobile, renderIncidentMobile } from "
 import { renderRosterMobile } from "./roster.js";
 import { renderNotifications, pushSetup } from "./notifs.js";
 import { renderHaccpHome, renderHaccpForm, renderHaccpEntry } from "./haccp.js";
+import { renderCashList, renderCashForm } from "./cash.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -192,6 +193,8 @@ export async function render() {
   if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
   if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });
   if (route === "#/m/ertesitesek") return renderNotifications();
+  if (route === "#/kassza") return renderCashList();
+  if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
   if (route === "#/m/haccp") return renderHaccpHome();
   if (route.startsWith("#/m/haccp/uj/") || route.startsWith("#/m/haccp/javit/")) return renderHaccpForm(route);
   if (route.startsWith("#/m/haccp/")) return renderHaccpEntry(route.split("/").pop().split("?")[0]);

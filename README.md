@@ -77,6 +77,15 @@ sütőolaj-csere (M9), hőmérő-ellenőrzés (M10), ételminta (M12) és áruá
 és eltérés nyílik (riasztással). Időzítők a percenkénti futásban: lehűtés 2 órás mérése, melegen tartás óránként,
 sushi-rizs +3 óra, felbontott hal +24 óra, ételminta +72 óra. Javítás új bejegyzéssel, indoklással.
 
+## Kasszazárás (6. ütem)
+
+Napi zárólap a Bisztróra vagy kitelepülésre (`cash_closings`, `src/cash.ts`, `src/routes/cash.ts`): forgalom, kártya
+(terminál és pénztárgép, különbözet), készpénz, címletjegyzék 20 000–5 Ft, egyeztetés, bizonylatfotók. Eltérésnél
+kötelező megjegyzés; lezáráskor a borítékba tehető összeg (a váltó a Beállításokban: `kassza_valto`). Minden mentés
+mezőnként a változásnaplóba kerül; lezárás után csak indoklással javítható. Rögzítés: Kasszazárás jog; megtekintés:
+a saját, a szuperadmin és a könyvelő mindet, másnak a „Kasszazárások megtekintése” joggal. Excel: `/api/cash/export.xlsx`.
+A `source` oszlop egy későbbi saját kasszaprogram adatainak fogadására van fenntartva.
+
 ## Helyi fejlesztés
 
 ```bash
