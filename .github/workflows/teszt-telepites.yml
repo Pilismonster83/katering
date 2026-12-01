@@ -1,0 +1,65 @@
+# Tesztpéldány telepítése (katering-teszt, workers.dev). Az éles környezethez nem nyúl.
+# Indul: push a teszt-peldany ágra, vagy kézzel (Actions → Run workflow, ha a fájl a mainen is ott van).
+# Próbafiókok új jelszóval: kézi indításnál a „fiokok” kapcsoló, push esetén „[fiokok]” a commit üzenetben.
+# Repo-titkok: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, D1: Edit), CLOUDFLARE_ACCOUNT_ID.
+name: Tesztpéldány telepítése
+
+on:
+  push:
+    branches: [teszt-peldany]
+  workflow_dispatch:
+    inputs:
+      fiokok:
+        description: "Próbafiókok új jelszóval (az összegzésben jelennek meg)"
+        type: boolean
+        default: true
+
+concurrency: teszt-telepites
+
+jobs:
+  telepites:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test
+
+      - name: D1 adatbázis (katering-teszt) – létrehozás, ha még nincs
+        run: |
+          id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s).find(x=>x.name==="katering-teszt");process.stdout.write(r?r.uuid:"")})')
+          if [ -z "$id" ]; then
+            npx wrangler d1 create katering-teszt
+            id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{process.stdout.write(JSON.parse(s).find(x=>x.name==="katering-teszt").uuid)})')
+          fi
+          echo "D1 azonosító: $id"
+          # Csak az env.teszt blokk (a fájlban a második) helyőrzőjét cseréli; az élesét nem.
+          ID="$id" node -e '
+            const fs=require("fs");const p="wrangler.jsonc";let s=fs.readFileSync(p,"utf8");
+            const ph="00000000-0000-0000-0000-000000000000";const i=s.indexOf("\"teszt\"");
+            const j=s.indexOf(ph,i);if(i<0||j<0)throw new Error("helyőrző nem található");
+            fs.writeFileSync(p,s.slice(0,j)+process.env.ID+s.slice(j+ph.length));'
+
+      - run: npm run teszt:migrate
+      - name: Telepítés
+        run: npm run teszt:deploy 2>&1 | tee deploy.log
+      - name: Próbafiókok
+        if: ${{ inputs.fiokok || contains(github.event.head_commit.message, '[fiokok]') }}
+        env:
+          TESZT_ELSO_CSERE: "1"
+        run: npm run teszt:fiokok > /dev/null
+      - name: Cím
+        run: |
+          url=$(grep -oE 'https://katering-teszt\.[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "Teszt cím: $url"
+          echo "### Teszt cím: $url" >> "$GITHUB_STEP_SUMMARY"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/me")" = 401

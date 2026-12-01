@@ -57,6 +57,8 @@ npm run teszt:deploy                     # a végén kiírja a https://katering-
 npm run teszt:fiokok                     # próbafiókok véletlen jelszóval, csak a saját gépen jelennek meg
 ```
 
+GitHubról is telepíthető (helyi Node.js nélkül): a repó titkai közé kell a `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, D1: Edit jogosultsággal) és a `CLOUDFLARE_ACCOUNT_ID`, utána a `teszt-peldany` ágra pusholás indítja a `.github/workflows/teszt-telepites.yml` folyamatot. A próbafiókok jelszava ilyenkor a futás összegzésében jelenik meg, és első belépéskor cserélni kell.
+
 Próbafiókok: `tesztadmin` (szuperadmin, mobilon is dolgozhat), `farkas.nikolett` (pultos + szakács), `kotyuk.beatrix` (szakács), `thuma.zsofia` (pultos). A `teszt:fiokok` újrafuttatva új jelszavakat ad. Törlés: `npx wrangler delete --env teszt` és `npx wrangler d1 delete katering-teszt`.
 
 ## Helyi fejlesztés
