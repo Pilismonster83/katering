@@ -18,7 +18,7 @@ const AU_ICON = {
   "auth-jegyzo": ["🏛️", "jegyzo"],
 };
 const AU_WORDS = [[/nav|adó/i, "🧾"], [/nébih|élelmiszer/i, "🍽️"], [/rendőr/i, "🚓"], [/munka|foglalkoztat/i, "👷"], [/fogyaszt/i, "🛒"], [/egészség|tisztiorvos/i, "🩺"], [/tűz|katasztróf/i, "🧯"], [/jegyző|önkormányzat/i, "🏛️"]];
-export const auIcon = (a) => AU_ICON[a.id] || [AU_WORDS.find(([re]) => re.test(a.name))?.[1] || "📋", "egyeb"];
+export const auIcon = (a) => AU_ICON[a.id] || AU_ICON[a.id.slice(a.id.indexOf("auth-"))] || [AU_WORDS.find(([re]) => re.test(a.name))?.[1] || "📋", "egyeb"];
 const localInput = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 // ---------------- Mai teendőim kártya ----------------

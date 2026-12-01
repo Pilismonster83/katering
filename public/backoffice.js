@@ -11,6 +11,7 @@ import { pageKnowledgeAdmin, pageDishesAdmin } from "./knowledge.js";
 import { renderEventList, pageTemplates } from "./events.js";
 import { pageDocs, pageAuthorities } from "./authority.js";
 import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
+import { pageRequests, pageUnits, addMemberBox } from "./planning.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -23,6 +24,7 @@ const PAGES = [
   ["#/bo/listanaplo", "Listanapló", "admin"],
   ["#/bo/beosztas", "Beosztás", "admin"],
   ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
+  ["#/bo/kerelmek", "Szabadság és csere", "admin"],
   ["#/bo/kassza", "Kasszazárások", "cash"],
   ["#/bo/rendezvenyek", "Rendezvények", "admin"],
   ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
@@ -41,6 +43,7 @@ const PAGES = [
   ["#/bo/berendezesek", "Berendezések", "admin"],
   ["#/bo/listak", "Listák", "admin"],
   ["#/bo/beallitasok", "Beállítások", "admin"],
+  ["#/bo/egysegek", "Egységek", "super"],
   ["#/bo/valtozasnaplo", "Változásnapló", "admin"],
 ];
 
@@ -49,7 +52,7 @@ const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 function shell(route, inner) {
   const me = state.me;
   const pages = PAGES.filter(([, , need]) =>
-    need === "cash" ? me.cash?.seeAll || me.cash?.record : need === "docs" ? me.docs?.company : need === "empdocs" ? me.docs?.employee : need !== "admin" || me.isAdmin,
+    need === "cash" ? me.cash?.seeAll || me.cash?.record : need === "docs" ? me.docs?.company : need === "empdocs" ? me.docs?.employee : need === "super" ? me.leaderRole === "superadmin" : need !== "admin" || me.isAdmin,
   );
   return `
     <div class="bo">
@@ -99,6 +102,8 @@ export async function renderBackoffice(route) {
     "#/bo/beosztas/kimutatas": (m) => pageRosterReport(m, route),
     "#/bo/uzenetek": pageMessages,
     "#/bo/atnezesek": pageReviews,
+    "#/bo/kerelmek": pageRequests,
+    "#/bo/egysegek": (m) => (me.leaderRole === "superadmin" ? pageUnits(m) : (m.innerHTML = `<p class="muted">Egységet a szuperadmin kezel.</p>`)),
     "#/bo/havi": (m) => pageMonthly(m, route),
     "#/bo/oktatas": (m) => pageTrainings(m, route),
     "#/bo/hatosagok": (m) => pageAuthorities(m, route),
@@ -878,6 +883,7 @@ async function pagePeople(main) {
   main.innerHTML = `
     <h1>Jogosultságok</h1>
     <p class="muted">Személyenként: mely munkaszerepekben dolgozhat, milyen kiegészítő jogai vannak. Vezetői szerepet csak a szuperadmin ad.</p>
+    <div id="addmember"></div>
     <div class="people">
     ${people
       .map((p) => {
@@ -977,6 +983,7 @@ async function pagePeople(main) {
       toast(ex.message, "bad");
     }
   };
+  addMemberBox(main.querySelector("#addmember"), () => pagePeople(main));
 }
 
 // ---------------- Berendezések ----------------
