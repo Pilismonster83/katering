@@ -25,6 +25,7 @@ import { leader } from "./routes/leader";
 import { planning } from "./routes/planning";
 import { units } from "./routes/units";
 import { offers } from "./routes/offers";
+import { calendarApi, calendarFeed } from "./routes/calendar";
 import { events } from "./routes/events";
 import { notifications, push, messages } from "./routes/notifications";
 import { runScheduled } from "./cron";
@@ -87,6 +88,7 @@ api.route("/leader", leader);
 api.route("/availability", planning);
 api.route("/units", units);
 api.route("/offers", offers);
+api.route("/calendar", calendarApi);
 api.route("/events", events);
 api.route("/notifications", notifications);
 api.route("/push", push);
@@ -97,6 +99,8 @@ api.route("/reports", reports);
 api.route("/", lists);
 api.all("*", (c) => c.json({ error: "Nincs ilyen végpont." }, 404));
 app.route("/api", api);
+// Naptár-feliratkozás: titkos linkkel, belépés nélkül (csak olvas).
+app.route("/naptar", calendarFeed);
 
 app.onError((err, c) => {
   console.error(err);

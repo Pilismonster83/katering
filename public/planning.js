@@ -433,8 +433,10 @@ export async function renderCalendar(route) {
       <div class="cal-legend small"><span class="c-offer">vállaltam</span><span class="c-shift">beosztva</span><span class="c-no">nem kell</span><span class="c-leave">szabadság</span><span class="c-closed">zárva</span></div>
     </section>
     <section class="card" id="calpanel"><p class="muted">Válassz napot a naptárban.</p></section>
+    <div id="calfeed"></div>
     <section class="card pl-links"><a class="button" href="#/m/beosztas/csere">🔁 Műszak átadása, csere</a><a class="button" href="#/m/beosztas/elerhetoseg">🗓️ Mikor nem érek rá, szabadság</a></section>`;
   const panel = document.getElementById("calpanel");
+  calendarBox(document.getElementById("calfeed"));
   const dayLabel = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}. ${Number(d.slice(8))}. (${r.days.find((x) => x.day === d)?.weekday.toLowerCase() || ""})`;
   const showPanel = () => {
     const days = [...sel].sort();
@@ -504,5 +506,58 @@ export async function renderCalendar(route) {
       else sel.add(d);
       for (const x of $app.querySelectorAll(".cal-day")) x.classList.toggle("sel", sel.has(x.dataset.day));
       showPanel();
+    };
+}
+
+// ---------------- Naptár-feliratkozás ----------------
+
+/** A beosztott műszakok a telefonos vagy Google-naptárba: titkos, csak olvasható iCal-link dolgozónként. */
+export async function calendarBox(host) {
+  if (!host) return;
+  let r;
+  try {
+    r = await api("/api/calendar");
+  } catch {
+    return;
+  }
+  const url = r.token ? `${location.origin}/naptar/${r.token}.ics` : null;
+  const webcal = url ? url.replace(/^https?:/, "webcal:") : null;
+  host.innerHTML = `<section class="card">
+    <h2>📅 Műszakjaim a saját naptáramban</h2>
+    <p class="muted small">A beosztott (közzétett vagy visszaigazolt) műszakjaid automatikusan megjelennek a telefonod vagy a Google-fiókod naptárában, és frissülnek, ha változik a beosztás. A naptárak pár óránként frissítenek, ezért egy módosítás késve látszhat; mérvadó mindig az alkalmazás.</p>
+    ${
+      url
+        ? `<div class="inline-actions cal-links">
+            <a class="button primary auto" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener">Google Naptárba (Android is)</a>
+            <a class="button auto" href="${esc(webcal)}">iPhone / Mac naptárba</a>
+            <button class="secondary auto" type="button" id="calcopy">Link másolása</button>
+          </div>
+          <p class="muted small">A link titkos: aki ismeri, látja a műszakjaidat. Ha illetéktelen kézbe került, kérj újat, a régi megszűnik.</p>
+          <div class="inline-actions"><button class="secondary auto" type="button" id="calnew">Új link (a régi megszűnik)</button><button class="secondary auto" type="button" id="calrev">Kikapcsolás</button></div>`
+        : `<button class="primary" type="button" id="calnew">Bekapcsolom</button>`
+    }
+  </section>`;
+  const nw = host.querySelector("#calnew");
+  nw.onclick = async () => {
+    if (url && !confirm("Új linket kérsz? A régi linkkel feliratkozott naptár nem frissül tovább, ott újra fel kell iratkoznod.")) return;
+    await api("/api/calendar/link", { method: "POST" }).catch((e) => toast(e.message, "bad"));
+    calendarBox(host);
+  };
+  const rv = host.querySelector("#calrev");
+  if (rv)
+    rv.onclick = async () => {
+      if (!confirm("Kikapcsolod? A naptárban a műszakok nem frissülnek tovább.")) return;
+      await api("/api/calendar/revoke", { method: "POST" });
+      calendarBox(host);
+    };
+  const cp = host.querySelector("#calcopy");
+  if (cp)
+    cp.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Link a vágólapon");
+      } catch {
+        prompt("Másold ki a linket:", url);
+      }
     };
 }

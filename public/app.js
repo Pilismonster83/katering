@@ -14,7 +14,7 @@ import { renderEventList, renderEvent } from "./events.js";
 import { renderHandover } from "./handover.js";
 import { renderAuthority, renderInspectionForm, renderInspection, renderInspectionList, renderDoc, myDocsBox } from "./authority.js";
 import { renderReview, renderTraining, myTrainingsBox } from "./leader.js";
-import { renderAvailability, renderSwaps, renderCalendar } from "./planning.js";
+import { renderAvailability, renderSwaps, renderCalendar, calendarBox } from "./planning.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -345,12 +345,14 @@ function renderAccount() {
       <p class="muted small">A kijelentkezés nem zárja le a műszakot.</p>
     </section>
     <div id="mytrain"></div>
+    <div id="mycal"></div>
     <div id="mydocs"></div>
     <div id="pushbox"></div>
     <div id="pwbox"></div>`;
   pushSetup(document.getElementById("pushbox"));
   myDocsBox(document.getElementById("mydocs"));
   myTrainingsBox(document.getElementById("mytrain"));
+  if (me.workRoles.length) calendarBox(document.getElementById("mycal"));
   document.getElementById("logout").onclick = async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     state.me = null;

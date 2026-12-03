@@ -142,6 +142,12 @@ A szenzoros hőmérséklet-fogadás Ákos döntése szerint egyelőre kimarad.
 - Az admin magát is beoszthatja („+ magam”), ha van munkaszerepe (Jogosultságok).
 - Migráció: `0018_muszak_vallalas.sql` (csak új tábla).
 
+## Műszakok a saját naptárban (Ákos kérése, 2026-12-03)
+
+- Fiókom vagy Beosztás → Havi naptár → „Műszakjaim a saját naptáramban”: dolgozónként titkos, csak olvasható iCal-link (`/naptar/<token>.ics`). Gombok: Google Naptárba (Androidon is így), iPhone/Mac (webcal), link másolása; új link kérésekor a régi megszűnik, ki is kapcsolható.
+- A naptárba a közzétett beosztás és a visszaigazolt vállalások műszakjai kerülnek (elmúlt 30 nap, következő 120 nap), minden egységből. A naptáralkalmazások pár óránként frissítenek.
+- A `/naptar/*` útvonal belépés nélkül, a worker felé megy (`run_worker_first`). Migráció: `0019_naptar_feliratkozas.sql` (csak új tábla).
+
 ## Helyi fejlesztés
 
 ```bash
