@@ -135,6 +135,13 @@ A szenzoros hőmérséklet-fogadás Ákos döntése szerint egyelőre kimarad.
 - **További egységek** (Backoffice → Egységek, csak szuperadmin): új egység a törzsadatok átmásolásával (listák, beállítások, tudástár tervezetként, hatósági listák, rendezvény-sablonok, kérésre étlap). A berendezéseket és a dolgozók szerepeit az új egységben kell beállítani; meglévő dolgozó a Jogosultságok lapon adható hozzá. Egységváltás a fejlécben.
 - Migráció: `0017_elerhetoseg_csere.sql` (csak új táblák).
 
+## Műszakvállalás havi naptárban (Ákos kérése, 2026-12-03)
+
+- A dolgozó a telefonján (Beosztás → „Havi naptár”, `#/m/beosztas/naptar`) bejelöli, melyik nap milyen idősávban vállal munkát; több nap egyszerre is kijelölhető. Látja a visszaigazolt műszakjait, a „nem kell” jelzéseket és a jóváhagyott szabadságot.
+- Az admin a Backoffice → Beosztás → Havi nézetben a „Vállalások” oszlopban visszaigazolja („Beosztom”: szerep és idő megadható; üres műszakhelyre kerül, ha van) vagy jelzi, hogy nem kell (indoklás nem kötelező). A dolgozó mindkettőről értesítést kap. Ha a hét már közzé van téve, a módosítás rögtön megjelenik, külön nyugtázás nélkül.
+- Az admin magát is beoszthatja („+ magam”), ha van munkaszerepe (Jogosultságok).
+- Migráció: `0018_muszak_vallalas.sql` (csak új tábla).
+
 ## Helyi fejlesztés
 
 ```bash

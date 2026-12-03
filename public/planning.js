@@ -377,3 +377,132 @@ export async function addMemberBox(host, reload) {
 }
 
 export const isSuper = () => state.me?.leaderRole === "superadmin";
+
+// ---------------- Telefon: havi naptár, munkavállalás ----------------
+
+const MONTHS = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"];
+const WD_SHORT = ["H", "K", "Sze", "Cs", "P", "Szo", "V"];
+const ROLE_TXT = { pultos: "pultos", szakacs: "szakács" };
+export const monthShift = (m, n) => {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+export const monthTitle = (m) => `${m.slice(0, 4)}. ${MONTHS[Number(m.slice(5)) - 1]}`;
+
+/** #/m/beosztas/naptar(?h=ÉÉÉÉ-HH): a dolgozó bejelöli, melyik nap milyen idősávban vállal munkát. Több nap is kijelölhető egyszerre. */
+export async function renderCalendar(route) {
+  const q = new URLSearchParams(route.split("?")[1] || "");
+  $app.innerHTML = `<p class="muted">Betöltés…</p>`;
+  let r;
+  try {
+    r = await api(`/api/offers/calendar${q.get("h") ? `?month=${q.get("h")}` : ""}`);
+  } catch (e) {
+    $app.innerHTML = errBox(e);
+    return;
+  }
+  const offerOf = (d) => r.offers.find((o) => o.day === d && o.status !== "visszavonva");
+  const shiftOf = (d) => r.shifts.find((s) => s.day === d);
+  const onLeave = (d) => r.leaves.some((l) => l.from <= d && d <= l.to);
+  const first = r.days[0].day;
+  const lead = (new Date(first + "T12:00:00Z").getUTCDay() || 7) - 1;
+  const sel = new Set();
+  const cell = (d) => {
+    const s = shiftOf(d.day);
+    const o = offerOf(d.day);
+    const past = d.day < r.today;
+    let cls = "";
+    let sub = "";
+    if (s) [cls, sub] = ["c-shift", `${s.start}–${s.end}`];
+    else if (o?.status === "ajanlott") [cls, sub] = ["c-offer", `${o.from}–${o.to}`];
+    else if (o?.status === "elutasitva") [cls, sub] = ["c-no", "nem kell"];
+    else if (onLeave(d.day)) [cls, sub] = ["c-leave", "szabadság"];
+    else if (d.closed) [cls, sub] = ["c-closed", "zárva"];
+    return `<button type="button" class="cal-day ${cls} ${past ? "past" : ""} ${d.day === r.today ? "today" : ""}" data-day="${d.day}" ${past || d.closed || s ? "data-lock='1'" : ""}><b>${Number(d.day.slice(8))}</b><span>${esc(sub)}</span></button>`;
+  };
+  $app.innerHTML = `
+    <h1 class="page-title">Mikor vállalok munkát?</h1>
+    <section class="card">
+      <div class="row-between week-nav">
+        <a class="button auto" href="#/m/beosztas/naptar?h=${monthShift(r.month, -1)}" aria-label="Előző hónap">←</a>
+        <h2>${monthTitle(r.month)}</h2>
+        <a class="button auto" href="#/m/beosztas/naptar?h=${monthShift(r.month, 1)}" aria-label="Következő hónap">→</a>
+      </div>
+      <p class="muted small">Koppints a napokra (többet is kijelölhetsz), add meg az idősávot, és mentsd. A vezető visszaigazolja, vagy jelzi, hogy aznap nem kell.</p>
+      <div class="cal">${WD_SHORT.map((w) => `<div class="cal-h">${w}</div>`).join("")}${'<div class="cal-pad"></div>'.repeat(lead)}${r.days.map(cell).join("")}</div>
+      <div class="cal-legend small"><span class="c-offer">vállaltam</span><span class="c-shift">beosztva</span><span class="c-no">nem kell</span><span class="c-leave">szabadság</span><span class="c-closed">zárva</span></div>
+    </section>
+    <section class="card" id="calpanel"><p class="muted">Válassz napot a naptárban.</p></section>
+    <section class="card pl-links"><a class="button" href="#/m/beosztas/csere">🔁 Műszak átadása, csere</a><a class="button" href="#/m/beosztas/elerhetoseg">🗓️ Mikor nem érek rá, szabadság</a></section>`;
+  const panel = document.getElementById("calpanel");
+  const dayLabel = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}. ${Number(d.slice(8))}. (${r.days.find((x) => x.day === d)?.weekday.toLowerCase() || ""})`;
+  const showPanel = () => {
+    const days = [...sel].sort();
+    if (!days.length) return (panel.innerHTML = `<p class="muted">Válassz napot a naptárban.</p>`);
+    if (days.length === 1) {
+      const d = days[0];
+      const s = shiftOf(d);
+      const o = offerOf(d);
+      if (s || r.days.find((x) => x.day === d)?.closed || d < r.today) {
+        panel.innerHTML = `<h2>${dayLabel(d)}</h2>${
+          s
+            ? `<p class="ld-done">✓ Be vagy osztva: <b>${esc(s.start)}–${esc(s.end)}</b>, ${ROLE_TXT[s.role]}</p><a class="button" href="#/m/beosztas/csere?slot=${s.id}">Átadom / cserélném</a>`
+            : d < r.today
+              ? `<p class="muted">Elmúlt nap.</p>`
+              : `<p class="muted">Ezen a napon zárva vagyunk.</p>`
+        }`;
+        return;
+      }
+      if (o?.status === "elutasitva") {
+        panel.innerHTML = `<h2>${dayLabel(d)}</h2><p>A vezető jelezte, hogy erre a napra nem kell${o.decisionNote ? `: ${esc(o.decisionNote)}` : "."}</p>`;
+        return;
+      }
+    }
+    const one = days.length === 1 ? offerOf(days[0]) : null;
+    const open = r.days.find((x) => x.day === days[0])?.open;
+    const from = one?.from || open?.start || "";
+    const to = one?.to || open?.end || "";
+    panel.innerHTML = `<form id="cof">
+      <h2>${days.length === 1 ? dayLabel(days[0]) : `${days.length} nap kijelölve`}</h2>
+      ${one ? `<p class="small"><span class="pill esedekes">vállaltad, visszaigazolásra vár</span></p>` : ""}
+      <div class="inline-time"><label>Ettől<input type="time" name="from" value="${esc(from)}" required></label><label>Eddig<input type="time" name="to" value="${esc(to)}" required></label></div>
+      ${
+        r.roles.length > 1
+          ? `<label>Szerep<select name="role"><option value="">Bármelyik</option>${r.roles.map((x) => `<option value="${x}" ${one?.role === x ? "selected" : ""}>${ROLE_TXT[x]}</option>`).join("")}</select></label>`
+          : ""
+      }
+      <label>Megjegyzés (nem kötelező)<input name="note" maxlength="300" value="${esc(one?.note || "")}" placeholder="pl. 18-tól tudok jönni"></label>
+      <div class="inline-actions"><button class="primary auto" type="submit">${one ? "Módosítás" : "Vállalom"}</button>${days.some((d) => offerOf(d)?.status === "ajanlott") ? `<button class="secondary auto" type="button" id="codel">Vállalás törlése</button>` : ""}</div>
+      <p class="error" id="coerr"></p></form>`;
+    const f = document.getElementById("cof");
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        for (const d of days) await api("/api/offers", { body: { day: d, from: f.from.value, to: f.to.value, role: f.role?.value || null, note: f.note.value } });
+        toast(days.length > 1 ? `${days.length} napra vállaltál munkát` : "Rögzítve, a vezető visszaigazolja");
+        renderCalendar(`#/m/beosztas/naptar?h=${r.month}`);
+      } catch (err) {
+        document.getElementById("coerr").textContent = err.message;
+      }
+    };
+    const del = document.getElementById("codel");
+    if (del)
+      del.onclick = async () => {
+        for (const d of days) {
+          const o = offerOf(d);
+          if (o?.status === "ajanlott") await api(`/api/offers/${o.id}`, { method: "DELETE" }).catch(() => {});
+        }
+        renderCalendar(`#/m/beosztas/naptar?h=${r.month}`);
+      };
+  };
+  for (const b of $app.querySelectorAll(".cal-day"))
+    b.onclick = () => {
+      const d = b.dataset.day;
+      // Lezárt (elmúlt, zárva, beosztott) nap: csak megnézni lehet, egyedül.
+      if (b.dataset.lock || [...sel].some((x) => $app.querySelector(`.cal-day[data-day="${x}"]`).dataset.lock)) sel.clear();
+      if (sel.has(d)) sel.delete(d);
+      else sel.add(d);
+      for (const x of $app.querySelectorAll(".cal-day")) x.classList.toggle("sel", sel.has(x.dataset.day));
+      showPanel();
+    };
+}

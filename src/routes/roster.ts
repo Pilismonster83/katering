@@ -39,7 +39,7 @@ async function peopleMap(env: Env, unitId: string) {
   return new Map(list.map((m) => [m.id, { name: m.name, workRoles: m.workRoles }]));
 }
 
-async function dayInfo(env: Env, a: Actor, days: string[]) {
+export async function dayInfo(env: Env, a: Actor, days: string[]) {
   const ov = await dayOverridesFor(env, a.unit.id, days[0], days[days.length - 1]);
   const hours = openingHours(a.unit);
   const offsets = await startOffsets(env, a.unit.id);
