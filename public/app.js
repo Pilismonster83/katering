@@ -14,7 +14,7 @@ import { renderEventList, renderEvent } from "./events.js";
 import { renderHandover } from "./handover.js";
 import { renderAuthority, renderInspectionForm, renderInspection, renderInspectionList, renderDoc, myDocsBox } from "./authority.js";
 import { renderReview, renderTraining, myTrainingsBox } from "./leader.js";
-import { renderAvailability, renderSwaps } from "./planning.js";
+import { renderAvailability, renderSwaps, renderCalendar } from "./planning.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -263,6 +263,7 @@ export async function render() {
   if (route.startsWith("#/m/selejt/uj") || route.startsWith("#/m/selejt/szerkeszt/")) return renderScrapForm(route);
   if (route.startsWith("#/m/selejt/")) return renderScrapView(route.split("/").pop());
   if (route === "#/m/beosztas/elerhetoseg") return renderAvailability();
+  if (route.startsWith("#/m/beosztas/naptar")) return renderCalendar(route);
   if (route.startsWith("#/m/beosztas/csere")) return renderSwaps(route);
   if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
   if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });

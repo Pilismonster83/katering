@@ -55,6 +55,7 @@ export async function renderRosterMobile(route) {
       }
     </section>
     <section class="card pl-links">
+      <a class="button primary" href="#/m/beosztas/naptar">📅 Havi naptár: mikor vállalok munkát</a>
       <a class="button" href="#/m/beosztas/csere">🔁 Műszak átadása, csere</a>
       <a class="button" href="#/m/beosztas/elerhetoseg">🗓️ Mikor nem érek rá, szabadság</a>
     </section>
@@ -223,16 +224,26 @@ export async function pageRoster(main, route) {
 
 export async function pageRosterMonth(main, route) {
   const q = new URLSearchParams(route.split("?")[1] || "");
-  const r = await api(`/api/roster/month${q.get("m") ? `?month=${q.get("m")}` : ""}`);
+  const [r, of] = await Promise.all([api(`/api/roster/month${q.get("m") ? `?month=${q.get("m")}` : ""}`), api(`/api/offers${q.get("m") ? `?month=${q.get("m")}` : ""}`).catch(() => null)]);
   const [y, m] = r.month.split("-").map(Number);
   const shift = (n) => {
     const d = new Date(Date.UTC(y, m - 1 + n, 1));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   };
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const offers = of?.items || [];
+  const chip = (o) =>
+    o.status === "ajanlott"
+      ? `<span class="offer-chip" data-offer="${o.id}"><b>${esc(o.name)}</b>${o.employment ? ` <span class="muted small">${esc(o.employment)}</span>` : ""} ${esc(o.from)}–${esc(o.to)}${o.role ? ` · ${ROLE[o.role].toLowerCase()}` : ""}${o.note ? ` <span class="muted" title="${esc(o.note)}">💬</span>` : ""}
+          ${o.day >= today ? `<button type="button" class="primary" data-act="confirm">Beosztom</button><button type="button" class="secondary" data-act="decline">Nem kell</button>` : ""}</span>`
+      : `<span class="offer-chip ${o.status === "visszaigazolva" ? "ok" : "no"}">${o.status === "visszaigazolva" ? "✓ " : ""}${esc(o.name)} ${esc(o.from)}–${esc(o.to)}</span>`;
+  const pending = offers.filter((o) => o.status === "ajanlott" && o.day >= today).length;
   main.innerHTML = `
     <div class="row-between"><h1>Beosztás – havi nézet</h1><span class="inline-actions"><a class="button auto" href="#/bo/beosztas">Heti szerkesztő</a><button class="secondary auto" id="print">Nyomtatás</button></span></div>
     <div class="row-between week-nav"><a class="button auto" href="#/bo/beosztas/honap?m=${shift(-1)}">←</a><h2>${y}. ${["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"][m - 1]}</h2><a class="button auto" href="#/bo/beosztas/honap?m=${shift(1)}">→</a></div>
-    <table class="log month"><thead><tr><th>Nap</th>${ROLES.map((x) => `<th>${ROLE[x]}</th>`).join("")}</tr></thead><tbody>
+    ${of ? `<p class="muted">A dolgozók a telefonjukon, a havi naptárban jelölik, mikor vállalnak munkát. „Beosztom”: a vállalás bekerül a beosztásba (üres műszakhelyre, ha van), és a dolgozó értesítést kap a visszaigazolásról. Ha a hét már közzé van téve, rögtön ott is megjelenik. ${pending ? `<b>${pending} vállalás vár visszaigazolásra.</b>` : ""}</p>` : ""}
+    <div id="offerform"></div>
+    <table class="log month"><thead><tr><th>Nap</th>${ROLES.map((x) => `<th>${ROLE[x]}</th>`).join("")}${of ? "<th>Vállalások</th>" : ""}</tr></thead><tbody>
     ${r.days
       .map(
         (d) => `<tr class="${d.closed ? "closed" : ""} ${wd(d.day) === 1 ? "week-start" : ""}"><td class="nowrap"><a href="#/bo/beosztas?het=${d.day}">${md(d.day)} ${d.weekday}</a>${d.closed ? ` <span class="muted small">zárva</span>` : ""}</td>
@@ -241,10 +252,64 @@ export async function pageRosterMonth(main, route) {
             .filter((s) => s.day === d.day && s.role === x)
             .map((s) => `${s.userName ? esc(s.userName) : `<i class="muted">üres</i>`} <span class="muted">${esc(s.start)}–${esc(s.end)}</span>`)
             .join("<br>")}</td>`,
-        ).join("")}</tr>`,
+        ).join("")}
+        ${of ? `<td>${offers.filter((o) => o.day === d.day).map(chip).join("")}${d.day >= today && of.me.roles.length ? `<button type="button" class="link small" data-self="${d.day}">+ magam</button>` : ""}</td>` : ""}</tr>`,
       )
       .join("")}</tbody></table>`;
   document.getElementById("print").onclick = () => window.print();
+  const reload = () => pageRosterMonth(main, `#/bo/beosztas/honap?m=${r.month}`);
+  const box = main.querySelector("#offerform");
+  const form = (title, roles, role, start, end, send) => {
+    box.innerHTML = `<form class="card bo-form" id="of"><h2>${esc(title)}</h2>
+      <div class="inline-actions">
+        <label>Szerep<select name="role">${roles.map((x) => `<option value="${x}" ${x === role ? "selected" : ""}>${ROLE[x]}</option>`).join("")}</select></label>
+        <label>Kezdés<input type="time" name="start" value="${esc(start)}" required></label>
+        <label>Vég<input type="time" name="end" value="${esc(end)}" required></label>
+      </div>
+      <div class="inline-actions"><button class="primary auto" type="submit">Beosztom</button><button class="secondary auto" type="button" id="ofx">Mégse</button></div>
+      <p class="error" id="oferr"></p></form>`;
+    const f = box.querySelector("#of");
+    box.querySelector("#ofx").onclick = () => (box.innerHTML = "");
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await send({ role: f.role.value, start: f.start.value, end: f.end.value });
+        toast("Beosztva");
+        reload();
+      } catch (err) {
+        box.querySelector("#oferr").textContent = err.message;
+      }
+    };
+    box.scrollIntoView({ block: "nearest" });
+  };
+  const defaults = (day, role) => r.days.find((x) => x.day === day)?.defaults?.[role] || null;
+  for (const b of main.querySelectorAll("[data-offer] [data-act]"))
+    b.onclick = async () => {
+      const o = offers.find((x) => x.id === b.closest("[data-offer]").dataset.offer);
+      if (b.dataset.act === "decline") {
+        const note = prompt(`${o.name}, ${o.day}: miért nem kell? (nem kötelező, a dolgozó látja)`);
+        if (note === null) return;
+        await api(`/api/offers/${o.id}/decline`, { body: { note } }).catch((e) => toast(e.message, "bad"));
+        return reload();
+      }
+      const roles = o.role ? [o.role] : o.roles;
+      const empty = r.slots.find((s) => s.day === o.day && !s.userId && roles.includes(s.role));
+      const role = empty?.role || roles[0];
+      // Az alap a vállalt idősáv (ha van üres műszakhely, az kerül kitöltésre); a vezető átírhatja.
+      form(`${o.name} beosztása: ${o.day} (vállalta: ${o.from}–${o.to})`, roles, role, o.from, o.to, (v) => api(`/api/offers/${o.id}/confirm`, { body: v }));
+    };
+  for (const b of main.querySelectorAll("[data-self]"))
+    b.onclick = () => {
+      const day = b.dataset.self;
+      const role = of.me.roles[0];
+      const d = defaults(day, role);
+      form(`Magam beosztása: ${day}`, of.me.roles, role, d?.start || "", d?.end || "", (v) => api("/api/offers/self", { body: { day, ...v } }));
+      const f = box.querySelector("#of");
+      f.role.onchange = () => {
+        const x = defaults(day, f.role.value);
+        if (x) [f.start.value, f.end.value] = [x.start, x.end];
+      };
+    };
 }
 
 // ---------------- Kimutatás (admin és könyvelő-bérszámfejtő) ----------------
