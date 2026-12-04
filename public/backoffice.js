@@ -6,10 +6,12 @@ const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
   ["#/bo/naplo", "Hűtőnapló", "admin"],
   ["#/bo/elteresek", "Eltérések", "admin"],
+  ["#/bo/listanaplo", "Listanapló", "admin"],
   ["#/bo/muszakok", "Műszakok", "admin"],
   ["#/bo/kimutatas", "Kimutatás", "admin"],
   ["#/bo/jogosultsagok", "Jogosultságok", "admin"],
   ["#/bo/berendezesek", "Berendezések", "admin"],
+  ["#/bo/listak", "Listák", "admin"],
   ["#/bo/beallitasok", "Beállítások", "admin"],
   ["#/bo/valtozasnaplo", "Változásnapló", "admin"],
 ];
@@ -45,6 +47,8 @@ export async function renderBackoffice(route) {
     "#/bo/kimutatas": pageReport,
     "#/bo/jogosultsagok": pagePeople,
     "#/bo/berendezesek": pageEquipment,
+    "#/bo/listak": pageLists,
+    "#/bo/listanaplo": pageListLog,
     "#/bo/beallitasok": pageSettings,
     "#/bo/valtozasnaplo": pageChangelog,
   };
@@ -61,7 +65,14 @@ export async function renderBackoffice(route) {
 // ---------------- Mai állapot ----------------
 
 async function pageToday(main) {
-  const [today, shifts, extras] = await Promise.all([api("/api/fridge/today?all=1"), api("/api/admin/shifts"), api("/api/admin/extra-openings")]);
+  const [today, shifts, extras, board] = await Promise.all([
+    api("/api/fridge/today?all=1"),
+    api("/api/admin/shifts"),
+    api("/api/admin/extra-openings"),
+    api("/api/tasks"),
+  ]);
+  const tasks = board.tasks.filter((t) => t.type !== "hutomeres" && t.type !== "ujrameres");
+  const late = tasks.filter((t) => t.state === "kesik").length;
   const open = shifts.filter((s) => s.status === "nyitott");
   const cls = (st) => (st.done ? (st.status === "megfelelo" ? "ok" : "bad") : st.state === "kesik" ? "bad" : st.state === "esedekes" ? "warn" : "");
   const txt = (st) => (st.done ? fmtC(st.value) : { var: "később", esedekes: "esedékes", kesik: "hiányzik" }[st.state]);
@@ -72,7 +83,9 @@ async function pageToday(main) {
       <a class="kpi ${today.openDeviations ? "bad" : "ok"}" href="#/bo/elteresek"><b>${today.openDeviations}</b><span>nyitott eltérés</span></a>
       <a class="kpi" href="#/bo/muszakok"><b>${open.length}</b><span>nyitott műszak</span></a>
       <div class="kpi ${today.equipment.some((e) => e.recheck) ? "warn" : ""}"><b>${today.equipment.filter((e) => e.recheck).length}</b><span>esedékes újramérés</span></div>
+      <a class="kpi ${late ? "bad" : "ok"}" href="#/bo"><b>${late}</b><span>késő feladat</span></a>
     </div>
+    ${tasksTable(tasks, board)}
     <section class="card" id="extra">
       <div class="row-between"><h2>Rendkívüli nyitvatartás</h2><button class="primary small-btn" id="extra-new">+ Rendkívüli nyitás</button></div>
       <p class="muted small">Egy egyébként zárt (vagy eltérő idejű) napon, pl. hétfői rendezvénynél: azon a napon a megadott idő szerint kötelezőek a nyitási és zárási feladatok, és a műszakfigyelés is ehhez igazodik. A rendkívüli zárva tartás a Beállításokban van.</p>
@@ -133,6 +146,217 @@ async function pageToday(main) {
       renderBackoffice(location.hash);
     };
   }
+}
+
+const AREA_TEXT = { pult: "Pultos", konyha: "Szakács" };
+const TASK_STATE = { var: "később", esedekes: "esedékes", kesik: "késik", kesz: "kész" };
+
+function tasksTable(tasks, board) {
+  const byArea = (area) => {
+    const ts = tasks.filter((t) => t.area === area);
+    if (!ts.length) return `<p class="muted">Ma nincs ${AREA_TEXT[area].toLowerCase()} feladat.</p>`;
+    return `<table><thead><tr><th>Feladat</th><th>Határidő</th><th>Állapot</th></tr></thead><tbody>${ts
+      .map((t) => {
+        const prog = t.progress && t.state !== "kesz" && t.progress.done ? ` (${t.progress.done}/${t.progress.total})` : "";
+        return `<tr><td><b>${esc(t.title)}</b>${t.detail ? `<br><span class="muted small">${esc(t.detail)}</span>` : ""}</td>
+          <td>${!t.daily && t.type === "lista" && t.lateAt ? `${fmtDate(new Date(Date.parse(t.lateAt) - 12 * 3600e3).toISOString())}-ig` : `${t.dueAt ? fmtTime(t.dueAt) : "–"}${t.lateAt ? `<span class="muted small"> · késik ${fmtTime(t.lateAt)}</span>` : ""}`}</td>
+          <td><span class="pill ${t.state}">${TASK_STATE[t.state]}${prog}</span></td></tr>`;
+      })
+      .join("")}</tbody></table>`;
+  };
+  return `
+    <section class="card">
+      <div class="row-between"><h2>Mai feladatok szerepkörönként</h2><a href="#/bo/listanaplo" class="small">Listanapló →</a></div>
+      <p class="muted small">A hűtőmérések lent, külön táblában. Sörcsap-mosás ezen a héten: ${board.sorcsapWeek.done} / ${board.sorcsapWeek.needed}.</p>
+      <div class="grid2"><div><h3>Pultos</h3>${byArea("pult")}</div><div><h3>Szakács</h3>${byArea("konyha")}</div></div>
+    </section>`;
+}
+
+// ---------------- Listák (szerkesztő) ----------------
+
+const KIND_TEXT = { nyitas: "Nyitás", zaras: "Zárás", mosdo: "Mosdó", sorcsap: "Sörcsap", takaritas: "Takarítás" };
+const SCHED_TEXT = { napi: "naponta", heti: "hetente", havi: "havonta", eves: "évente" };
+const ANCHOR_TEXT = { nyitas: "nyitáskor", zaras: "záráskor", napkozben: "napközben" };
+const WD = ["H", "K", "Sze", "Cs", "P", "Szo", "V"];
+
+function wdPicker(name, sel) {
+  const on = (d) => !sel || sel.includes(d);
+  return `<span class="wd">${WD.map((t, i) => `<label>${t}<input type="checkbox" name="${name}" value="${i + 1}" ${on(i + 1) ? "checked" : ""}></label>`).join("")}</span>`;
+}
+const wdValue = (root, name) => [...root.querySelectorAll(`input[name="${name}"]:checked`)].map((x) => Number(x.value));
+const wdText = (w) => (!w ? "minden nap" : w.map((d) => WD[d - 1]).join(", "));
+const opt = (map, v) => Object.entries(map).map(([k, t]) => `<option value="${k}" ${k === v ? "selected" : ""}>${t}</option>`).join("");
+
+async function pageLists(main) {
+  const ls = await api("/api/admin/lists");
+  const sel = new URLSearchParams(location.hash.split("?")[1] || "").get("id") || ls[0]?.id;
+  const l = ls.find((x) => x.id === sel);
+  main.innerHTML = `
+    <h1>Listák</h1>
+    <p class="muted small">A dolgozók telefonján megjelenő ellenőrző listák. A módosítás a már kitöltött listákat nem írja át: azok a kitöltéskori szöveget őrzik a Listanaplóban.</p>
+    <div class="tabs">${ls
+      .map((x) => `<a href="#/bo/listak?id=${x.id}" class="${x.id === sel ? "active" : ""}">${esc(x.name)}${x.active ? "" : " (inaktív)"}</a>`)
+      .join("")}<a href="#/bo/listak?id=uj" class="${sel === "uj" ? "active" : ""}">+ Új lista</a></div>
+    <div id="lbody"></div>`;
+  const body = main.querySelector("#lbody");
+  const reload = () => pageLists(main);
+
+  const listForm = (x) => `
+    <form id="lf">
+      <div class="row">
+        <label>Név<input name="name" value="${esc(x?.name || "")}" required></label>
+        ${x ? "" : `<label>Típus<select name="kind">${opt(KIND_TEXT, "takaritas")}</select></label>`}
+        <label>Terület<select name="area">${opt({ pult: "Pult (pultos)", konyha: "Konyha (szakács)" }, x?.area || "konyha")}</select></label>
+      </div>
+      <div class="row">
+        <label>Ismétlődés<select name="schedule">${opt(SCHED_TEXT, x?.schedule || "napi")}</select></label>
+        <label>Mikor<select name="anchor">${opt(ANCHOR_TEXT, x?.anchor || "napkozben")}</select></label>
+        <label>Napok (napi listánál)${wdPicker("lwd", x?.weekdays)}</label>
+      </div>
+      <label class="chk"><input type="checkbox" name="needsChecker" ${x?.needsChecker ? "checked" : ""}> Második személy ellenőrzi (pl. takarítás)</label>
+      <label class="chk"><input type="checkbox" name="itemNotes" ${x?.itemNotes ? "checked" : ""}> Tételenként hiányosság / intézkedés mező (pl. mosdó)</label>
+      ${x ? `<label class="chk"><input type="checkbox" name="active" ${x.active ? "checked" : ""}> Aktív</label>` : ""}
+      <button class="primary auto" type="submit">${x ? "Lista mentése" : "Lista létrehozása"}</button>
+    </form>`;
+  const readList = (f) => ({
+    name: f.name.value,
+    ...(f.kind ? { kind: f.kind.value } : {}),
+    area: f.area.value,
+    schedule: f.schedule.value,
+    anchor: f.anchor.value,
+    weekdays: wdValue(f, "lwd"),
+    needsChecker: f.needsChecker.checked,
+    itemNotes: f.itemNotes.checked,
+    ...(f.active ? { active: f.active.checked } : {}),
+  });
+
+  if (sel === "uj" || !l) {
+    body.innerHTML = `<section class="card"><h2>Új lista</h2>${listForm(null)}</section>`;
+    body.querySelector("#lf").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api("/api/admin/lists", { body: readList(e.target) });
+        toast("Lista létrehozva.");
+        go(`#/bo/listak?id=${r.id}`);
+      } catch (ex) {
+        toast(ex.message, "bad");
+      }
+    };
+    return;
+  }
+
+  body.innerHTML = `
+    <section class="card">
+      <div class="row-between"><h2>${esc(l.name)}</h2><span class="muted small">${KIND_TEXT[l.kind]} · ${SCHED_TEXT[l.schedule]} · ${ANCHOR_TEXT[l.anchor]}${l.schedule === "napi" ? ` · ${wdText(l.weekdays)}` : ""}</span></div>
+      <details><summary>Lista beállításai</summary>${listForm(l)}</details>
+    </section>
+    <section class="card">
+      <h2>Tételek</h2>
+      <div class="scroll"><table class="edit bo-items"><thead><tr><th></th><th>Szöveg</th><th>Napok</th><th>Aktív</th><th></th></tr></thead><tbody>
+      ${l.items
+        .map(
+          (i, n) => `<tr data-it="${i.id}" class="${i.active ? "" : "inactive"}">
+            <td class="inline-actions"><button class="icon" data-mv="-1" ${n === 0 ? "disabled" : ""} title="Fel">↑</button><button class="icon" data-mv="1" ${n === l.items.length - 1 ? "disabled" : ""} title="Le">↓</button></td>
+            <td><input type="text" name="text" value="${esc(i.text)}">${i.link === "hutonaplo" ? `<br><span class="muted small">a hűtőmérésekből teljesül</span>` : ""}</td>
+            <td>${wdPicker("iwd-" + i.id, i.weekdays)}</td>
+            <td><input type="checkbox" name="active" ${i.active ? "checked" : ""}></td>
+            <td><button class="secondary small-btn" data-save>Mentés</button></td></tr>`,
+        )
+        .join("")}
+      </tbody></table></div>
+      <form id="nf" class="filters mt">
+        <label class="grow">Új tétel<input name="text" placeholder="pl. Hűtők külső tisztítása" required></label>
+        <button class="primary" type="submit">Hozzáadás</button>
+      </form>
+    </section>`;
+
+  body.querySelector("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/admin/lists/${l.id}`, { method: "PATCH", body: readList(e.target) });
+      toast("Lista mentve.");
+      reload();
+    } catch (ex) {
+      toast(ex.message, "bad");
+    }
+  };
+  body.querySelector("#nf").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/admin/lists/${l.id}/items`, { body: { text: e.target.text.value } });
+      reload();
+    } catch (ex) {
+      toast(ex.message, "bad");
+    }
+  };
+  for (const tr of body.querySelectorAll("[data-it]")) {
+    const id = tr.dataset.it;
+    tr.querySelector("[data-save]").onclick = async () => {
+      try {
+        await api(`/api/admin/lists/items/${id}`, {
+          method: "PATCH",
+          body: { text: tr.querySelector("[name=text]").value, weekdays: wdValue(tr, "iwd-" + id), active: tr.querySelector("[name=active]").checked },
+        });
+        toast("Tétel mentve.");
+        reload();
+      } catch (ex) {
+        toast(ex.message, "bad");
+      }
+    };
+    for (const b of tr.querySelectorAll("[data-mv]"))
+      b.onclick = async () => {
+        await api(`/api/admin/lists/items/${id}/move`, { body: { dir: Number(b.dataset.mv) } }).catch((ex) => toast(ex.message, "bad"));
+        reload();
+      };
+  }
+}
+
+// ---------------- Listanapló ----------------
+
+async function pageListLog(main) {
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  const [ls, data] = await Promise.all([api("/api/admin/lists"), api(`/api/admin/lists/runs?${q}`)]);
+  const lid = q.get("checklistId") || "";
+  const period = (r) => (r.trigger?.startsWith("hordo:") ? "hordócsere után" : r.period);
+  main.innerHTML = `
+    <h1 class="no-print">Listanapló</h1>
+    <form id="lf" class="filters no-print">
+      <label>Ettől<input type="date" name="from" value="${data.from}"></label>
+      <label>Eddig<input type="date" name="to" value="${data.to}"></label>
+      <label>Lista<select name="checklistId"><option value="">mind</option>${ls.map((l) => `<option value="${l.id}" ${l.id === lid ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
+      <button class="primary" type="submit">Szűrés</button>
+      <button class="secondary" type="button" id="print">Nyomtatás</button>
+    </form>
+    <div class="report">
+      <div class="rep-head"><div><b>Ellenőrző listák naplója</b><br>${esc(state.me.unit?.name || "Kiskopár Bisztró")}</div><div class="right">${esc(data.from)} – ${esc(data.to)}<br><span class="muted small">${data.runs.length} kitöltés</span></div></div>
+      ${
+        data.runs.length
+          ? data.runs
+              .map(
+                (r) => `<div class="rep-eq">
+            <h3>${esc(r.list_name)} <span class="muted small">· ${esc(period(r))}</span>
+              <span class="pill ${r.status === "kesz" ? "kesz" : "esedekes"}">${r.status === "kesz" ? "kész" : "folyamatban"}</span>
+              ${r.needs_checker ? (r.checked_by_name ? `<span class="pill ok">ellenőrizve</span>` : r.status === "kesz" ? `<span class="pill warn">ellenőrzésre vár</span>` : "") : ""}</h3>
+            <p class="small">Kezdte: ${esc(r.started_by_name || "")}, ${fmtDateTime(r.started_at)}${r.completed_at ? ` · Lezárta: <b>${esc(r.completed_by_name || "")}</b>, ${fmtDateTime(r.completed_at)}` : ""}${r.checked_at ? ` · Ellenőrizte: <b>${esc(r.checked_by_name || "")}</b>, ${fmtDateTime(r.checked_at)}` : ""}</p>
+            <table><tbody>${r.items
+              .map(
+                (i) => `<tr><td class="tick">${i.done ? "✔" : "✗"}</td><td>${esc(i.text)}${i.note ? `<br><span class="small">Hiányosság / intézkedés: ${esc(i.note)}</span>` : ""}</td>
+                <td class="small muted">${i.done ? `${esc(i.done_by_name || (i.link ? "hűtőnapló" : ""))}${i.done_at ? ", " + fmtTime(i.done_at) : ""}` : ""}</td></tr>`,
+              )
+              .join("")}</tbody></table>
+            ${r.note ? `<p class="small"><b>Megjegyzés:</b> ${esc(r.note)}</p>` : ""}
+          </div>`,
+              )
+              .join("")
+          : `<p class="muted">Ebben az időszakban nincs kitöltött lista.</p>`
+      }
+    </div>`;
+  main.querySelector("#lf").onsubmit = (e) => {
+    e.preventDefault();
+    const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
+    go(`#/bo/listanaplo?${p}`);
+  };
+  main.querySelector("#print").onclick = () => window.print();
 }
 
 function isoWeekday(day) {
@@ -634,7 +858,7 @@ async function pageSettings(main) {
 
 // ---------------- Változásnapló ----------------
 
-const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
+const ENTITY_LABEL = { user: "személy", equipment: "berendezés", setting: "beállítás", unit: "egység", closure: "zárva tartás", extra_opening: "rendkívüli nyitvatartás", checklist: "ellenőrző lista", checklist_item: "listatétel", checklist_run: "listakitöltés", keg_change: "hordócsere", shift: "műszak", deviation: "eltérés", measurement: "mérés", report: "kimutatás" };
 
 async function pageChangelog(main) {
   const entity = new URLSearchParams(location.hash.split("?")[1] || "").get("entity") || "";

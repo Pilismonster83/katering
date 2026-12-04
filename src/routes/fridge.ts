@@ -40,7 +40,7 @@ async function openShift(c: { env: AppEnv["Bindings"] }, a: Actor) {
 }
 
 /** Mely területek berendezéseit láthatja/mérheti most: a nyitott műszak szerepei szerint; admin mindet. */
-async function myAreas(c: { env: AppEnv["Bindings"] }, a: Actor): Promise<{ areas: ("konyha" | "pult")[]; shift: ShiftRow | null }> {
+export async function myAreas(c: { env: AppEnv["Bindings"] }, a: Actor): Promise<{ areas: ("konyha" | "pult")[]; shift: ShiftRow | null }> {
   const s = await openShift(c, a);
   const areas = s ? parseJsonArray(s.roles, WORK_ROLES).map((r) => ROLE_AREA[r]) : [];
   if (isAdmin(a)) return { areas: ["konyha", "pult"], shift: s };

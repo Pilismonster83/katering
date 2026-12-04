@@ -132,7 +132,7 @@ export async function flushOutbox() {
       } catch (e) {
         if (e.status === 0 || e.status >= 500 || e.status === 401) break; // később újra
         // Végleges hiba (pl. jogosultság): nem próbáljuk újra, de jelezzük.
-        toast(`Egy tárolt mérést nem sikerült elküldeni: ${e.message}`, "bad");
+        toast(`Egy tárolt bejegyzést nem sikerült elküldeni: ${e.message}`, "bad");
       }
       items = readOutbox().slice(1);
       writeOutbox(items);

@@ -4,7 +4,8 @@ import type { Actor, AppEnv, ShiftRow, WorkRole } from "../types";
 import { ROLE_AREA, WORK_ROLES, isAdmin, parseJsonArray } from "../types";
 import { readJson } from "../context";
 import { changeStmt, logChange } from "../changelog";
-import { dayStatus, isUnclosed } from "../status";
+import { isUnclosed } from "../status";
+import { computeTasks, unfinishedForShift } from "../lists";
 
 export const shift = new Hono<AppEnv>();
 
@@ -106,20 +107,10 @@ shift.post("/roles", async (c) => {
   return c.json({ ok: true, roles: body.roles });
 });
 
-/** El nem végzett feladatok a műszak szerepeihez (1. ütem: hűtőmérések és újramérések). */
+/** El nem végzett feladatok a műszak szerepeihez (hűtőmérések, újramérések, listák, késésben lévő takarítás). */
 export async function openTasksForShift(c: { env: AppEnv["Bindings"] }, a: Actor, s: ShiftRow) {
-  const roles = parseJsonArray(s.roles, WORK_ROLES);
-  const areas = roles.map((r) => ROLE_AREA[r]);
-  const st = await dayStatus(c.env, a.unit, new Date(), areas);
-  const tasks: string[] = [];
-  if (st.open) {
-    for (const e of st.equipment) {
-      if (!e.nyitas.done) tasks.push(`${e.equipment.code}: nyitási hőmérséklet`);
-      if (!e.zaras.done) tasks.push(`${e.equipment.code}: zárási hőmérséklet`);
-    }
-  }
-  for (const e of st.equipment) if (e.recheck) tasks.push(`${e.equipment.code}: újramérés`);
-  return tasks;
+  const areas = parseJsonArray(s.roles, WORK_ROLES).map((r) => ROLE_AREA[r]);
+  return unfinishedForShift(await computeTasks(c.env, a.unit, new Date(), areas));
 }
 
 shift.get("/open-tasks", async (c) => {
