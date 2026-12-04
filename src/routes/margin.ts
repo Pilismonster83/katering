@@ -74,6 +74,9 @@ interface LinkRow {
   ignored: number;
 }
 
+// A cikktörzsben a készletmodul ételeket, koktélokat is felvehet (eladásból, receptúrához); az árrés-figyelő csak az italokat, rágcsákat nézi.
+const MARGIN_CATS = `category IN (${CATEGORY_KEYS.map((k) => `'${k}'`).join(",")})`;
+
 const today = (a: Actor) => localParts(new Date(), a.unit.timezone).day;
 const newId = () => "si-" + crypto.randomUUID().slice(0, 8);
 
@@ -120,7 +123,7 @@ async function purchasesByItem(env: Env, unitId: string): Promise<Map<string, Pu
 marginApi.get("/overview", async (c) => {
   const a = c.get("actor");
   const ts = await thresholdSetting(c.env, a.unit.id);
-  const items = (await c.env.DB.prepare("SELECT * FROM sale_items WHERE unit_id = ? AND active = 1 ORDER BY category, name").bind(a.unit.id).all<ItemRow>()).results;
+  const items = (await c.env.DB.prepare(`SELECT * FROM sale_items WHERE unit_id = ? AND active = 1 AND ${MARGIN_CATS} ORDER BY category, name`).bind(a.unit.id).all<ItemRow>()).results;
   const purchases = await purchasesByItem(c.env, a.unit.id);
   const meta = await c.env.DB.prepare(
     `SELECT MAX(issue_date) AS last_invoice, MAX(imported_at) AS imported_at, COUNT(*) AS n FROM purchase_lines WHERE unit_id = ?`,
@@ -223,7 +226,7 @@ marginApi.post("/purchases/import", async (c) => {
 
 marginApi.get("/items", async (c) => {
   const a = c.get("actor");
-  const items = (await c.env.DB.prepare("SELECT * FROM sale_items WHERE unit_id = ? ORDER BY category, name").bind(a.unit.id).all<ItemRow>()).results;
+  const items = (await c.env.DB.prepare(`SELECT * FROM sale_items WHERE unit_id = ? AND ${MARGIN_CATS} ORDER BY category, name`).bind(a.unit.id).all<ItemRow>()).results;
   const links = (await c.env.DB.prepare("SELECT * FROM purchase_links WHERE unit_id = ? AND sale_item_id IS NOT NULL").bind(a.unit.id).all<LinkRow>()).results;
   return c.json({
     categories: CATEGORIES,
@@ -396,7 +399,7 @@ async function unpairedCount(env: Env, unitId: string): Promise<number> {
 /** Párosítatlan számlatételek (normalizált név szerint), javaslattal: melyik menütétel, hány eladási egység. */
 marginApi.get("/pairing", async (c) => {
   const a = c.get("actor");
-  const items = (await c.env.DB.prepare("SELECT id, name, category, sale_unit FROM sale_items WHERE unit_id = ? AND active = 1 ORDER BY name").bind(a.unit.id).all<ItemRow>()).results;
+  const items = (await c.env.DB.prepare(`SELECT id, name, category, sale_unit FROM sale_items WHERE unit_id = ? AND active = 1 AND ${MARGIN_CATS} ORDER BY name`).bind(a.unit.id).all<ItemRow>()).results;
   const lines = (
     await c.env.DB.prepare(
       `SELECT p.* FROM purchase_lines p LEFT JOIN purchase_links l ON l.unit_id = p.unit_id AND l.product_key = p.product_key
@@ -645,7 +648,7 @@ marginApi.post("/links/set", async (c) => {
 /** Már párosított számlatételek a menütételeikkel, alternatív javaslatokkal: utólagos javításhoz. */
 marginApi.get("/paired", async (c) => {
   const a = c.get("actor");
-  const items = (await c.env.DB.prepare("SELECT id, name, category, sale_unit FROM sale_items WHERE unit_id = ? AND active = 1 ORDER BY name").bind(a.unit.id).all<ItemRow>()).results;
+  const items = (await c.env.DB.prepare(`SELECT id, name, category, sale_unit FROM sale_items WHERE unit_id = ? AND active = 1 AND ${MARGIN_CATS} ORDER BY name`).bind(a.unit.id).all<ItemRow>()).results;
   const names = new Map(items.map((i) => [i.id, i.name]));
   const links = (
     await c.env.DB.prepare("SELECT product_key, sale_item_id, pack_qty FROM purchase_links WHERE unit_id = ? AND sale_item_id IS NOT NULL").bind(a.unit.id).all<LinkRow>()
