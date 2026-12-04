@@ -167,3 +167,11 @@ npx wrangler d1 execute katering --local --command \
 ```
 
 Ellenőrzés: `npm run typecheck` és `npm test`.
+
+## Árrés-figyelő (admin)
+
+Backoffice → **Árrés-figyelő** (csak admin és szuperadmin). Termékenként az utolsó beszerzési egységár a ONE-ba rögzített beszállítói számlákból (NAV-adat), a számla ÁFA-kulcsával bruttósítva, összevetve a bruttó menüárral: nominális és %-os árrés a bruttó menüárhoz képest (eltérő ÁFA-kulcsnál a nettó árrés is látszik), színkód (piros = elolvadt, sárga = figyelni; küszöb kategóriánként), utolsó beszerzési forrás és dátum, és hogy az ár mennyit mozdult az előző beszerzéshez képest (ugyanannál a számlatételnél). Első körben üdítők, sörök, borok, töményitalok (üveges ár), szörpök, rágcsák.
+
+- **Menüárak:** a Fruit *Törzsadatok → Termék árak* táblázata beillesztve (`POST /api/margin/items/import`). A cikktörzs (`sale_items`, `sale_item_prices`) a későbbi kassza alapja: egy sor egy eladható kiszerelés, az árváltozás dátummal megmarad; a kassza a `GET /api/margin/changes?since=` végponttal követi a változásokat.
+- **Beszerzés:** a ONE NAV beszállítói számlatételeinek JSON-exportja (`POST /api/margin/purchases/import`, cég a `one_ceg` beállítás szerint, Kiskopár: `PIL`). Betétdíj, göngyöleg, jóváírás, kerekítés, szállítási díj nem számít árnak; kedvezményes sornál a sor összegéből számol. A közvetlen ONE-szinkron a ONE API-kulcsával jön.
+- **Párosítás:** a számlatétel (normalizált név) egyszer köthető a menütételhez, kiszereléssel (×: hány eladási egység lesz egy beszerzési egységből; 30 l-es hordó, 0,5 l → 60). A rendszer javasol; az egyértelmű egyezések egy gombbal elfogadhatók. A konyhai alapanyagok „nem menütétel”-ként elrejthetők.
