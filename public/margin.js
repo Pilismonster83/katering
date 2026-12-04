@@ -302,7 +302,7 @@ async function pageImport(main, page) {
   main.innerHTML = `
     <h1>Adatok betöltése</h1>${tabs(page)}
     <section class="card"><h2>1. Menüárak a Fruitból</h2>
-      <p class="muted">A Fruit adminban (cloud.fruitsys.hu) nyisd meg: <b>Törzsadatok → Termék árak</b>. Kattints a táblázatba, jelöld ki az egész oldalt (Ctrl+A), másold (Ctrl+C), és illeszd be ide (Ctrl+V). Excelből vagy CSV-ből is jó, ha megvan a Termék, a Kategória, az ÁFA és az Ár oszlop.
+      <p class="muted">A Fruit adminban (cloud.fruitsys.hu) nyisd meg: <b>Törzsadatok → Termék árak</b>. A táblázat fölött jobbra kapcsold be a <b>Kiszerelés ID</b>, a <b>Kategória</b> és az <b>ÁFA</b> gombot (alapból rejtve vannak). Utána kattints a táblázatba, jelöld ki az egész oldalt (Ctrl+A), másold (Ctrl+C), és illeszd be ide (Ctrl+V). Excelből vagy CSV-ből is jó, ha megvan a Termék, a Kategória, az ÁFA és az Ár oszlop.
       Első körben az italok, szörpök és rágcsák kerülnek be; töményből és borból csak az üveges ár (a 2 cl / 4 cl / dl sorok kimaradnak). Árváltozásnál a régi ár a történetben marad.</p>
       <textarea id="fruit" rows="6" placeholder="Ide illeszd be a Fruit „Termék árak” táblázatát"></textarea>
       <p><button class="secondary auto" id="fruitTry" type="button">Előnézet</button> <button class="primary auto" id="fruitGo" type="button">Betöltés</button></p>

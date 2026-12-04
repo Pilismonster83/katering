@@ -245,6 +245,14 @@ marginApi.post("/items/import", async (c) => {
   if (typeof body.text !== "string" || body.text.length > 2_000_000) return c.json({ error: "Másold be a Fruit „Termék árak” táblázatát." }, 400);
   const rows = parseFruitPaste(body.text);
   if (!rows.length) return c.json({ error: "Nem találtam terméksort. A Fruit Törzsadatok → Termék árak oldalán jelöld ki a táblázatot (Ctrl+A), másold (Ctrl+C), és illeszd be ide." }, 400);
+  if (rows.every((r) => !r.fruitCategory))
+    return c.json(
+      {
+        error:
+          "A beillesztett táblázatban nincs Kategória oszlop, így nem tudom, melyik sor ital, szörp vagy rágcsa. A Fruit „Termék árak” oldalán a táblázat fölött jobbra kapcsold be a Kiszerelés ID, a Kategória és az ÁFA gombot, utána másold újra (Ctrl+A, Ctrl+C).",
+      },
+      400,
+    );
   const existing = (await c.env.DB.prepare("SELECT * FROM sale_items WHERE unit_id = ?").bind(a.unit.id).all<ItemRow>()).results;
   const byCode = new Map(existing.filter((e) => e.external_code).map((e) => [e.external_code!, e]));
   const byName = new Map(existing.map((e) => [e.name.toLowerCase(), e]));
