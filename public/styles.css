@@ -668,3 +668,7 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .mg-thr-row > :first-child { min-width: 160px; }
 .mg-thr-row label { display: flex; align-items: center; gap: 4px; margin: 0; }
 .mg-thr-row input { width: 70px; margin: 0; }
+.mg-cands tr.mg-linked td { background: color-mix(in srgb, var(--ok, #2e7d32) 8%, transparent); }
+.mg-cands td.mg-sub { background: var(--surface-2, #f4f4f4); }
+.mg-cands .mg-qty { width: 5.5em; }
+.mg-search { width: 100%; max-width: 32rem; }
