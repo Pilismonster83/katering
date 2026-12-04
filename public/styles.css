@@ -728,3 +728,7 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .db-rel p { margin: 4px 0 0; font-size: .9rem; }
 @media (max-width: 1100px) { .db { grid-template-columns: 1fr; } .db-side { position: static; } .db-releases { max-height: 360px; } }
 @media (max-width: 600px) { .db-grid { grid-template-columns: 1fr 1fr; } .db-tile { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 12px; } .db-txt span { display: none; } }
+.mg-cands tr.mg-linked td { background: color-mix(in srgb, var(--ok, #2e7d32) 8%, transparent); }
+.mg-cands td.mg-sub { background: var(--surface-2, #f4f4f4); }
+.mg-cands .mg-qty { width: 5.5em; }
+.mg-search { width: 100%; max-width: 32rem; }

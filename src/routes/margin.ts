@@ -503,6 +503,168 @@ marginApi.get("/ignored", async (c) => {
   return c.json({ items: r.map((x) => ({ key: x.product_key, product: x.product ?? x.product_key, supplier: x.supplier, last: x.last })) });
 });
 
+// ---------------- Párosítás utólagos javítása ----------------
+
+interface KeyGroup {
+  key: string;
+  product: string;
+  supplier: string;
+  suppliers: string[];
+  unit: string | null;
+  lastDate: string;
+  lastPrice: number;
+  count: number;
+}
+
+/** Számlatételek (normalizált név) összesítve: utolsó számla, ára, beszállítók; csak árhoz használható sorokból. */
+async function keyGroups(env: Env, unitId: string): Promise<Map<string, KeyGroup>> {
+  const lines = (
+    await env.DB.prepare("SELECT * FROM purchase_lines WHERE unit_id = ? ORDER BY issue_date DESC, invoice_number DESC, line_no").bind(unitId).all<LineRow>()
+  ).results;
+  const groups = new Map<string, KeyGroup>();
+  for (const l of lines) {
+    if (!usableLine(l as unknown as PurchaseLine)) continue;
+    const g = groups.get(l.product_key);
+    if (g) {
+      g.count++;
+      if (!g.suppliers.includes(l.supplier)) g.suppliers.push(l.supplier);
+    } else
+      groups.set(l.product_key, {
+        key: l.product_key,
+        product: l.product,
+        supplier: l.supplier,
+        suppliers: [l.supplier],
+        unit: l.unit,
+        lastDate: l.issue_date,
+        lastPrice: round2(effectiveUnitPrice(l)),
+        count: 1,
+      });
+  }
+  return groups;
+}
+
+/**
+ * Egy menütétel lehetséges beszerzési forrásai az összes beszállító számláiból: a már párosítottak és a hasonló nevűek,
+ * egységárral és az abból adódó árréssel. Ebből lehet utólag pontosítani, másik beszállítót hozzáadni vagy leválasztani.
+ */
+marginApi.get("/items/:id/candidates", async (c) => {
+  const a = c.get("actor");
+  const it = await c.env.DB.prepare("SELECT * FROM sale_items WHERE id = ? AND unit_id = ?").bind(c.req.param("id"), a.unit.id).first<ItemRow>();
+  if (!it) return c.json({ error: "Nincs ilyen tétel." }, 404);
+  const groups = await keyGroups(c.env, a.unit.id);
+  const links = (
+    await c.env.DB.prepare(
+      "SELECT l.product_key, l.sale_item_id, l.pack_qty, l.ignored, i.name FROM purchase_links l LEFT JOIN sale_items i ON i.id = l.sale_item_id WHERE l.unit_id = ?",
+    )
+      .bind(a.unit.id)
+      .all<LinkRow & { name: string | null }>()
+  ).results;
+  const byKey = new Map<string, (LinkRow & { name: string | null })[]>();
+  for (const l of links) byKey.set(l.product_key, [...(byKey.get(l.product_key) ?? []), l]);
+  const ts = await thresholdSetting(c.env, a.unit.id);
+  const t = thresholdsFor(ts, it.category);
+  const lite = [{ id: it.id, name: it.name, category: it.category, sale_unit: it.sale_unit }];
+  const out = [];
+  for (const g of groups.values()) {
+    const ls = byKey.get(g.key) ?? [];
+    const here = ls.find((l) => l.sale_item_id === it.id);
+    const sug = suggest(g.product, g.unit, lite, 1)[0];
+    const score = sug?.score ?? 0;
+    if (!here && score < 0.3) continue;
+    const pack = here ? here.pack_qty : (sug?.packQty ?? 1);
+    const unitCost = pack > 0 ? round2(g.lastPrice / pack) : g.lastPrice;
+    const m = it.price ? margin(it.price, it.vat_rate, unitCost) : null;
+    out.push({
+      key: g.key,
+      product: g.product,
+      supplier: g.supplier,
+      suppliers: g.suppliers,
+      unit: g.unit,
+      lastDate: g.lastDate,
+      lastPrice: g.lastPrice,
+      count: g.count,
+      score,
+      linked: !!here,
+      packQty: pack,
+      suggestedPack: sug?.packQty ?? 1,
+      unitCost,
+      margin: m ? { ...m, level: level(m.pct, t) } : null,
+      ignored: ls.some((l) => l.ignored),
+      otherItems: ls.filter((l) => l.sale_item_id && l.sale_item_id !== it.id).map((l) => ({ id: l.sale_item_id, name: l.name })),
+    });
+  }
+  out.sort((x, y) => Number(y.linked) - Number(x.linked) || y.score - x.score || y.lastDate.localeCompare(x.lastDate));
+  return c.json({ item: { id: it.id, name: it.name, price: it.price, vat: it.vat_rate, saleUnit: it.sale_unit }, candidates: out.slice(0, 60) });
+});
+
+/** Egy számlatétel egy menütételhez kötése vagy a szorzó javítása, a számlatétel többi párosítását meghagyva. */
+marginApi.post("/links/set", async (c) => {
+  const a = c.get("actor");
+  const b = await readJson<{ key: string; saleItemId: string; packQty?: number }>(c);
+  if (typeof b.key !== "string" || !b.key.trim()) return c.json({ error: "Hiányzó számlatétel." }, 400);
+  const it = await c.env.DB.prepare("SELECT id FROM sale_items WHERE id = ? AND unit_id = ?").bind(b.saleItemId, a.unit.id).first<{ id: string }>();
+  if (!it) return c.json({ error: "Ismeretlen menütétel." }, 400);
+  const pack = Number(b.packQty ?? 1);
+  if (!Number.isFinite(pack) || pack <= 0 || pack > 10000) return c.json({ error: "A kiszerelés (hány eladási egység) 0-nál nagyobb szám legyen." }, 400);
+  const key = productKey(b.key);
+  const old = await c.env.DB.prepare("SELECT pack_qty FROM purchase_links WHERE unit_id = ? AND product_key = ? AND sale_item_id = ?")
+    .bind(a.unit.id, key, it.id)
+    .first<{ pack_qty: number }>();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM purchase_links WHERE unit_id = ? AND product_key = ? AND (ignored = 1 OR sale_item_id = ?)").bind(a.unit.id, key, it.id),
+    c.env.DB.prepare("INSERT INTO purchase_links (unit_id, product_key, sale_item_id, pack_qty, ignored, created_by) VALUES (?, ?, ?, ?, 0, ?)").bind(
+      a.unit.id,
+      key,
+      it.id,
+      Math.round(pack * 10000) / 10000,
+      a.user.id,
+    ),
+    changeStmt(c.env, {
+      unitId: a.unit.id,
+      userId: a.user.id,
+      action: old ? "update" : "link",
+      entity: "purchase_links",
+      entityId: key,
+      field: it.id,
+      oldValue: old ? old.pack_qty : null,
+      newValue: pack,
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Már párosított számlatételek a menütételeikkel, alternatív javaslatokkal: utólagos javításhoz. */
+marginApi.get("/paired", async (c) => {
+  const a = c.get("actor");
+  const items = (await c.env.DB.prepare("SELECT id, name, category, sale_unit FROM sale_items WHERE unit_id = ? AND active = 1 ORDER BY name").bind(a.unit.id).all<ItemRow>()).results;
+  const names = new Map(items.map((i) => [i.id, i.name]));
+  const links = (
+    await c.env.DB.prepare("SELECT product_key, sale_item_id, pack_qty FROM purchase_links WHERE unit_id = ? AND sale_item_id IS NOT NULL").bind(a.unit.id).all<LinkRow>()
+  ).results;
+  const groups = await keyGroups(c.env, a.unit.id);
+  const byKey = new Map<string, { saleItemId: string; name: string; packQty: number }[]>();
+  for (const l of links) byKey.set(l.product_key, [...(byKey.get(l.product_key) ?? []), { saleItemId: l.sale_item_id!, name: names.get(l.sale_item_id!) ?? "(inaktív tétel)", packQty: l.pack_qty }]);
+  const out = [...byKey.entries()].map(([key, targets]) => {
+    const g = groups.get(key);
+    const product = g?.product ?? key;
+    const sug = suggest(product, g?.unit ?? null, items, 4).filter((s) => !targets.some((t) => t.saleItemId === s.itemId));
+    return {
+      key,
+      product,
+      supplier: g?.supplier ?? "",
+      suppliers: g?.suppliers ?? [],
+      unit: g?.unit ?? null,
+      lastDate: g?.lastDate ?? null,
+      lastPrice: g?.lastPrice ?? null,
+      count: g?.count ?? 0,
+      targets,
+      suggestions: sug.slice(0, 3),
+    };
+  });
+  out.sort((x, y) => x.product.localeCompare(y.product, "hu"));
+  return c.json({ groups: out, items: items.map((i) => ({ id: i.id, name: i.name, category: i.category })), categories: CATEGORIES });
+});
+
 // ---------------- Beállítás ----------------
 
 marginApi.put("/settings", async (c) => {

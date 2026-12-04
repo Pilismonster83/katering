@@ -23,7 +23,7 @@ const LEVEL_LABEL = { piros: "elolvadt", sarga: "figyelni", zold: "rendben" };
 export async function pageMargin(main, route) {
   const [page, qs] = route.split("?");
   const q = new URLSearchParams(qs || "");
-  if (page === "#/bo/arres/parositas") return pagePairing(main, page);
+  if (page === "#/bo/arres/parositas") return q.get("nezet") === "kesz" ? pagePaired(main, page) : pagePairing(main, page);
   if (page === "#/bo/arres/menu") return q.get("id") ? itemPage(main, q.get("id")) : pageMenu(main, page, q);
   if (page === "#/bo/arres/betoltes") return pageImport(main, page);
   if (q.get("id")) return itemPage(main, q.get("id"));
@@ -88,7 +88,7 @@ function rowHtml(x) {
     <td><a href="#/bo/arres?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a><br><span class="muted small">${esc(x.categoryLabel)}${x.saleUnit ? " · " + esc(x.saleUnit) : ""}</span></td>
     <td class="r">${huf(x.price)}</td>
     <td class="r">${x.last ? `<b>${huf(x.last.unitCost, x.last.unitCost < 100 ? 1 : 0)}</b>${x.last.packQty !== 1 ? `<br><span class="muted small">${huf(x.last.unitCost * x.last.packQty)} / ${fmtQty(x.last.packQty)}</span>` : ""}` : `<a class="muted small" href="#/bo/arres/parositas">párosítás kell</a>`}</td>
-    <td class="mg-src">${x.last ? `${esc(shortSupplier(x.last.supplier))}<br><span class="muted small">${fmtDate(x.last.date)}</span>` : ""}</td>
+    <td class="mg-src">${x.last ? `<a href="#/bo/arres?id=${encodeURIComponent(x.id)}&forras=1" title="Beszerzési források, párosítás javítása">${esc(shortSupplier(x.last.supplier))}</a><br><span class="muted small">${fmtDate(x.last.date)}</span>` : ""}</td>
     <td class="r">${arrow}</td>
     <td class="r">${x.margin ? huf(x.margin.nominal) : "–"}</td>
     <td class="r">${x.margin ? `<span class="pill mg-${lv}" title="${LEVEL_LABEL[lv]}">${pct(x.margin.pct)}</span>${x.marginChange ? `<br><span class="muted small">${x.marginChange > 0 ? "+" : ""}${pct(x.marginChange)} pont</span>` : ""}` : x.price ? "–" : `<span class="muted small">nincs menüár</span>`}</td>
@@ -116,8 +116,9 @@ async function itemPage(main, id) {
       <p class="muted small">Forrás: ${it.source === "fruit" ? "Fruit-import" : it.source === "kassza" ? "kassza" : "kézi"}${it.code ? ` · Fruit-kód: ${esc(it.code)}` : ""}. Az árváltozás dátummal kerül a történetbe, a régi ár megmarad.</p>
       <button class="primary auto">Mentés</button>
     </section></form>
-    <section class="card"><h2>Párosított számlatételek</h2>
-      ${r.links.length ? `<ul class="mg-links">${r.links.map((l) => `<li>${esc(l.key)} <span class="muted small">· 1 beszerzési egység = ${fmtQty(l.packQty)}</span> <button class="link" data-unlink="${esc(l.key)}">leválaszt</button></li>`).join("")}</ul>` : `<p class="muted">Nincs párosítva. A <a href="#/bo/arres/parositas">Párosítás</a> fülön kötheted össze.</p>`}
+    <section class="card" id="forrasok"><h2>Beszerzési források</h2>
+      <p class="muted small">Az összes beszállító számláiból: a bejelölt számlatételek közül mindig a legfrissebb számla adja a beszerzési árat. Itt pontosíthatod a párosítást: másik beszállítót vehetsz hozzá, javíthatod a „×” szorzót (1 beszerzési egységből hány eladási egység), vagy leválaszthatsz egy rossz párosítást.</p>
+      <div id="cands"><p class="muted">Betöltés…</p></div>
     </section>
     <section class="card"><h2>Beszerzések</h2>
       ${
@@ -145,12 +146,92 @@ async function itemPage(main, id) {
       toast(err.message, "bad");
     }
   });
-  main.querySelectorAll("[data-unlink]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await api("/api/margin/links/remove", { body: { key: b.dataset.unlink, saleItemId: id } }).catch((e) => toast(e.message, "bad"));
-      itemPage(main, id);
-    }),
-  );
+  renderCandidates(main.querySelector("#cands"), id, () => itemPage(main, id)).then(() => {
+    if (/[?&]forras=1/.test(location.hash)) main.querySelector("#forrasok").scrollIntoView({ block: "start" });
+  });
+}
+
+async function renderCandidates(box, id, reload) {
+  let r;
+  try {
+    r = await api(`/api/margin/items/${encodeURIComponent(id)}/candidates`);
+  } catch (e) {
+    box.innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+    return;
+  }
+  const all = r.candidates;
+  let showAll = false;
+  let filter = "";
+  const draw = () => {
+    const f = filter.toLowerCase();
+    let list = all.filter((c) => !f || c.product.toLowerCase().includes(f) || c.supplier.toLowerCase().includes(f));
+    const linked = list.filter((c) => c.linked);
+    let rest = list.filter((c) => !c.linked);
+    const more = !showAll && !f && rest.length > 8;
+    if (more) rest = rest.slice(0, 8);
+    const row = (c) => `<tr class="${c.linked ? "mg-linked" : ""}" data-key="${esc(c.key)}">
+      <td>${esc(c.product)}<br><span class="muted small">${c.suppliers.map((x) => esc(shortSupplier(x))).join(", ")} · utoljára ${fmtDate(c.lastDate)} · ${c.count} számlán${c.otherItems.length ? ` · ehhez is: ${c.otherItems.map((o) => esc(o.name)).join(", ")}` : ""}${c.ignored ? " · elrejtve (nem menütétel)" : ""}</span></td>
+      <td class="r">${huf(c.lastPrice, c.lastPrice < 100 ? 1 : 0)}<br><span class="muted small">/ ${esc((c.unit || "db").replace("PIECE", "db"))}</span></td>
+      <td class="r"><label class="mg-pack">× <input class="mg-qty" inputmode="decimal" value="${String(c.packQty).replace(".", ",")}"></label></td>
+      <td class="r"><b class="mg-uc">${huf(c.unitCost, c.unitCost < 100 ? 1 : 0)}</b></td>
+      <td class="r mg-mp">${c.margin ? `<span class="pill mg-${c.margin.level}">${pct(c.margin.pct)}</span>` : "–"}</td>
+      <td class="r">${c.linked ? `<button class="secondary small-btn" data-act="set" type="button">Szorzó mentése</button> <button class="link" data-act="unlink" type="button">leválaszt</button>` : `<button class="primary small-btn" data-act="set" type="button">Hozzáad</button>`}</td>
+    </tr>`;
+    box.innerHTML = `
+      <p><input type="search" class="mg-search" placeholder="Keresés a számlatételek között (pl. cola, Metro)" value="${esc(filter)}"></p>
+      <div class="table-wrap"><table class="log mg-cands"><thead><tr><th>Számlatétel</th><th class="r">Utolsó ár<br><span class="muted small">nettó</span></th><th class="r">Szorzó</th><th class="r">Egységár<br><span class="muted small">eladási egységre</span></th><th class="r">Árrés</th><th></th></tr></thead>
+      <tbody>
+        ${linked.length ? linked.map(row).join("") : `<tr><td colspan="6" class="muted">Ehhez a menütételhez még nincs számlatétel párosítva. Válassz az alábbi alternatívák közül.</td></tr>`}
+        ${rest.length ? `<tr><td colspan="6" class="mg-sub"><b>Alternatívák</b> <span class="muted small">hasonló nevű számlatételek más számlákról és beszállítóktól</span></td></tr>${rest.map(row).join("")}` : ""}
+      </tbody></table></div>
+      ${more ? `<p><button class="link" id="candMore" type="button">További ${list.filter((c) => !c.linked).length - 8} alternatíva</button></p>` : ""}`;
+    const search = box.querySelector(".mg-search");
+    search.addEventListener("input", () => {
+      filter = search.value;
+      const pos = search.selectionStart;
+      draw();
+      const s2 = box.querySelector(".mg-search");
+      s2.focus();
+      s2.setSelectionRange(pos, pos);
+    });
+    box.querySelector("#candMore")?.addEventListener("click", () => {
+      showAll = true;
+      draw();
+    });
+    box.querySelectorAll("tr[data-key]").forEach((tr) => {
+      const c = all.find((x) => x.key === tr.dataset.key);
+      const qty = tr.querySelector(".mg-qty");
+      qty.addEventListener("input", () => {
+        const v = num(qty.value);
+        if (!(v > 0)) return;
+        const uc = c.lastPrice / v;
+        tr.querySelector(".mg-uc").textContent = huf(uc, uc < 100 ? 1 : 0);
+        if (r.item.price) {
+          const net = r.item.price / (1 + r.item.vat / 100);
+          const p = Math.round(((net - uc) / net) * 1000) / 10;
+          const pill = tr.querySelector(".mg-mp .pill");
+          if (pill) pill.textContent = pct(p);
+        }
+      });
+      tr.querySelectorAll("[data-act]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          try {
+            if (b.dataset.act === "unlink") await api("/api/margin/links/remove", { body: { key: c.key, saleItemId: id } });
+            else {
+              const v = num(qty.value);
+              if (!(v > 0)) return toast("A × mezőbe 0-nál nagyobb szám kell.", "bad");
+              await api("/api/margin/links/set", { body: { key: c.key, saleItemId: id, packQty: v } });
+            }
+            toast(b.dataset.act === "unlink" ? "Leválasztva" : c.linked ? "Szorzó mentve" : "Hozzáadva");
+            reload();
+          } catch (e) {
+            toast(e.message, "bad");
+          }
+        }),
+      );
+    });
+  };
+  draw();
 }
 
 // ---------------- Párosítás ----------------
@@ -189,7 +270,7 @@ async function pagePairing(main, page) {
   const isStrong = (g) => g.suggestions[0].score >= 1.2 && g.suggestions[0].exact && topCount[g.suggestions[0].itemId] === 1;
   const strong = withSug.filter(isStrong).length;
   main.innerHTML = `
-    <h1>Párosítás</h1>${tabs(page)}
+    <h1>Párosítás</h1>${tabs(page)}${pairNav("uj")}
     <p class="muted">Kösd össze a beszállítói számla tételét a menütétellel. Egyszer kell megcsinálni, utána a rendszer megjegyzi, és minden új számlánál magától számol. A „×” mező: egy beszerzési egységből hány eladási egység lesz (30 l-es hordó, 0,5 l-es korsó: 60; 1 l-es palack, ha a menüár 0,7 l-re szól: 0,7). Egy számlatétel több menütételhez is tartozhat (pl. hordó → 0,3 l és 0,5 l). A ○ jel: ahhoz a menütételhez még nincs beszerzés párosítva (${r.unpairedItems} ilyen van).</p>
     ${
       r.groups.length
@@ -252,6 +333,83 @@ async function pagePairing(main, page) {
       }),
     );
   });
+}
+
+const pairNav = (cur) => `<div class="tabs mg-filter">
+    <a href="#/bo/arres/parositas" class="${cur === "uj" ? "active" : ""}">Párosítandók</a>
+    <a href="#/bo/arres/parositas?nezet=kesz" class="${cur === "kesz" ? "active" : ""}">Párosítottak (javítás)</a>
+  </div>`;
+
+/** Már párosított számlatételek utólagos javítása: másik menütétel, szorzó, további menütétel, leválasztás. */
+async function pagePaired(main, page) {
+  const r = await api("/api/margin/paired");
+  let filter = "";
+  const opts = (sel) =>
+    `<option value="">— válassz menütételt —</option>${Object.entries(r.categories)
+      .map(([k, t]) => `<optgroup label="${esc(t)}">${r.items.filter((i) => i.category === k).map((i) => `<option value="${i.id}" ${i.id === sel ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</optgroup>`)
+      .join("")}`;
+  const target = (itemId, pack, on, note) => `<div class="mg-target"><label class="chk"><input type="checkbox" class="mg-on" ${on ? "checked" : ""}></label><select class="mg-item">${opts(itemId)}</select>
+      <label class="mg-pack">× <input class="mg-qty" inputmode="decimal" value="${String(pack).replace(".", ",")}"></label> ${note}</div>`;
+  const card = (g, i) => `<div class="card mg-pair" data-i="${i}">
+    <div class="row-between"><div><b>${esc(g.product)}</b><br><span class="muted small">${g.suppliers.map((x) => esc(shortSupplier(x))).join(", ")}${g.lastDate ? ` · utoljára ${fmtDate(g.lastDate)} · ${huf(g.lastPrice, g.lastPrice < 100 ? 1 : 0)} / ${esc((g.unit || "db").replace("PIECE", "db"))}` : ""} · ${g.count} számlán</span></div>
+      <button class="link" data-unpair="${i}" type="button">leválaszt</button></div>
+    <div class="mg-targets">
+      ${g.targets.map((t) => target(t.saleItemId, t.packQty, true, `<a class="small" href="#/bo/arres?id=${encodeURIComponent(t.saleItemId)}&forras=1">források</a>`)).join("")}
+      ${g.suggestions.map((s) => target(s.itemId, s.packQty, false, `<span class="muted small">alternatíva</span>`)).join("")}
+      ${target("", 1, false, "")}
+    </div>
+    <button class="primary small-btn" data-save="${i}" type="button">Mentés</button>
+  </div>`;
+  const draw = () => {
+    const f = filter.toLowerCase();
+    const list = r.groups
+      .map((g, i) => [g, i])
+      .filter(([g]) => !f || g.product.toLowerCase().includes(f) || g.targets.some((t) => t.name.toLowerCase().includes(f)) || g.suppliers.some((x) => x.toLowerCase().includes(f)));
+    main.innerHTML = `
+      <h1>Párosítás</h1>${tabs(page)}${pairNav("kesz")}
+      <p class="muted">Itt javíthatod a már elfogadott párosításokat: válassz másik menütételt, írd át a „×” szorzót, pipáld be a felajánlott alternatívát (egy számlatétel több menütételhez is tartozhat), vagy válaszd le, és akkor újra a párosítandók közé kerül. A „források” linken a menütételhez illő számlatételek látszanak minden beszállítótól, egységárral és árréssel.</p>
+      <p><input type="search" class="mg-search" placeholder="Keresés (számlatétel, menütétel vagy beszállító)" value="${esc(filter)}"></p>
+      ${list.map(([g, i]) => card(g, i)).join("") || `<section class="card"><p class="muted">${r.groups.length ? "Nincs találat." : "Még nincs párosított számlatétel."}</p></section>`}`;
+    const search = main.querySelector(".mg-search");
+    search.addEventListener("input", () => {
+      filter = search.value;
+      const pos = search.selectionStart;
+      draw();
+      const s2 = main.querySelector(".mg-search");
+      s2.focus();
+      s2.setSelectionRange(pos, pos);
+    });
+    main.querySelectorAll(".mg-item").forEach((s) => s.addEventListener("change", () => (s.closest(".mg-target").querySelector(".mg-on").checked = !!s.value)));
+    main.querySelectorAll("[data-save]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const el = b.closest(".mg-pair");
+        const targets = [...el.querySelectorAll(".mg-target")]
+          .filter((t) => t.querySelector(".mg-on").checked && t.querySelector(".mg-item").value)
+          .map((t) => ({ saleItemId: t.querySelector(".mg-item").value, packQty: num(t.querySelector(".mg-qty").value) }));
+        if (!targets.length) return toast("Jelölj be legalább egy menütételt, vagy válaszd le.", "bad");
+        if (targets.some((t) => !(t.packQty > 0))) return toast("A × mezőbe 0-nál nagyobb szám kell.", "bad");
+        try {
+          await api("/api/margin/links", { body: { links: [{ key: r.groups[b.dataset.save].key, targets }] } });
+          toast("Párosítás javítva");
+          pagePaired(main, page);
+        } catch (e) {
+          toast(e.message, "bad");
+        }
+      }),
+    );
+    main.querySelectorAll("[data-unpair]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await api("/api/margin/links/remove", { body: { key: r.groups[b.dataset.unpair].key } });
+          toast("Leválasztva, újra a párosítandók között");
+          pagePaired(main, page);
+        } catch (e) {
+          toast(e.message, "bad");
+        }
+      }),
+    );
+  };
+  draw();
 }
 
 // ---------------- Menüárak ----------------
