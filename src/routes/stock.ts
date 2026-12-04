@@ -23,6 +23,8 @@ import {
   parseSalesPaste,
   saleCategoryFromFruit,
   saleKey,
+  FRUIT_COCKTAILS,
+  findSeedItem,
   round,
   suggestFromPairs,
   variance,
@@ -1237,4 +1239,50 @@ stock.put("/settings", async (c) => {
     .bind(a.unit.id, JSON.stringify({ pct, ft: Math.round(ft) }))
     .run();
   return c.json({ ok: true });
+});
+
+/** A Fruitban rögzített koktélreceptúrák felvétele; a hiányzó összetevőt és menütételt felveszi, meglévő receptet nem ír felül. */
+stock.post("/recipes/fruit-cocktails", async (c) => {
+  const deny = adminOnly(c);
+  if (deny) return deny;
+  const a = c.get("actor");
+  const its = await items(c.env, a.unit.id);
+  const sales = (await c.env.DB.prepare("SELECT id, name FROM sale_items WHERE unit_id = ? AND active = 1").bind(a.unit.id).all<{ id: string; name: string }>()).results;
+  const report: { name: string; status: string; created: string[] }[] = [];
+  for (const r of FRUIT_COCKTAILS) {
+    const stmts: D1PreparedStatement[] = [];
+    let sale = sales.find((s) => saleKey(s.name).startsWith(r.key));
+    if (!sale) {
+      sale = { id: newId("si"), name: r.name };
+      stmts.push(c.env.DB.prepare("INSERT INTO sale_items (id, unit_id, category, name, sale_unit, source, updated_by) VALUES (?, ?, 'koktel', ?, 'db', 'fruit', ?)").bind(sale.id, a.unit.id, r.name, a.user.id));
+      sales.push(sale);
+    }
+    const has = await c.env.DB.prepare("SELECT 1 FROM recipe_lines WHERE sale_item_id = ? LIMIT 1").bind(sale.id).first();
+    if (has) {
+      report.push({ name: sale.name, status: "már van receptje", created: [] });
+      continue;
+    }
+    const created: string[] = [];
+    const lines = new Map<string, number>();
+    for (const ing of r.ingredients) {
+      let it = findSeedItem(ing, its);
+      if (!it) {
+        const id = newId("sk");
+        it = { id, name: ing.name, category: ing.category, base_unit: ing.base_unit, pack_size: ing.pack_size, pack_label: ing.pack_label, count_open: ing.count_open } as StockItemRow;
+        its.push(it);
+        created.push(ing.name);
+        stmts.push(
+          c.env.DB.prepare("INSERT INTO stock_items (id, unit_id, name, category, base_unit, pack_size, pack_label, count_open, note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+            id, a.unit.id, ing.name, ing.category, ing.base_unit, ing.pack_size, ing.pack_label, ing.count_open, "Fruit-receptúrából felvéve; a kiszerelést ellenőrizd.", a.user.id,
+          ),
+        );
+      }
+      lines.set(it.id, (lines.get(it.id) ?? 0) + ing.qty);
+    }
+    for (const [sid, q] of lines) stmts.push(c.env.DB.prepare("INSERT INTO recipe_lines (sale_item_id, stock_item_id, qty, note, created_by) VALUES (?, ?, ?, 'Fruit-receptúra', ?)").bind(sale.id, sid, q, a.user.id));
+    stmts.push(changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "update", entity: "recipe", entityId: sale.id, field: sale.name, newValue: [...lines.entries()] }));
+    await c.env.DB.batch(stmts);
+    report.push({ name: sale.name, status: "felvéve", created });
+  }
+  return c.json({ ok: true, report });
 });

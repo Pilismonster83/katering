@@ -785,6 +785,7 @@ async function boRecipes(main, page, m, q) {
   main.innerHTML = `<div class="row-between"><h1>Receptek</h1><a class="button primary" href="#/bo/keszlet/receptek?uj=1">+ Új koktél / étel</a></div>${tabs(page)}
     <p class="muted small">Minden eladott tétel recept szerint fogyaszt készletet. Italnál ez egy sor (4 cl Jäger = 40 ml Jäger), koktélnál és ételnél több. Az anyagköltség az utolsó beszerzési nettó áron számol; az árrés a bruttó menüár nettó részéhez képest.</p>
     <div class="tabs"><a href="#/bo/keszlet/receptek" class="${view ? "" : "active"}">Mind</a><a href="#/bo/keszlet/receptek?nezet=nincs" class="${view === "nincs" ? "active" : ""}">Recept nélkül</a><a href="#/bo/keszlet/receptek?nezet=tobb" class="${view === "tobb" ? "active" : ""}">Többsoros (koktél, étel)</a></div>
+    <p><button class="secondary small-btn" id="fc" type="button">Fruit-koktélreceptek betöltése (Long Island, Aperol spricc, Tequila Sunrise)</button></p>
     <form id="sf"><input type="search" name="q" placeholder="Keresés" value="${esc(q.get("q") || "")}"></form>
     <div class="table-wrap"><table class="log"><thead><tr><th>Menütétel</th><th>Recept</th><th class="r">Menüár</th><th class="r">Anyagköltség<br><span class="muted small">nettó</span></th><th class="r">Árrés</th></tr></thead><tbody>${
       list
@@ -797,6 +798,16 @@ async function boRecipes(main, page, m, q) {
         })
         .join("") || `<tr><td colspan="5" class="muted">Nincs ilyen tétel.</td></tr>`
     }</tbody></table></div>`;
+  main.querySelector("#fc").onclick = async () => {
+    try {
+      const x = await api("/api/stock/recipes/fruit-cocktails", { body: {} });
+      toast(x.report.map((y) => `${y.name}: ${y.status}${y.created.length ? ` (új cikk: ${y.created.join(", ")})` : ""}`).join(" · "));
+      META = null;
+      boRecipes(main, page, await meta(true), q);
+    } catch (err) {
+      toast(err.message, "bad");
+    }
+  };
   main.querySelector("#sf").onsubmit = (e) => {
     e.preventDefault();
     go(`#/bo/keszlet/receptek?${new URLSearchParams({ ...(view ? { nezet: view } : {}), q: new FormData(e.target).get("q") })}`);

@@ -135,3 +135,16 @@ describe("Fruit termékforgalom beillesztve", () => {
     expect(saleCategoryFromFruit("Üdítők - üdítő üveges")).toBe("udito");
   });
 });
+
+describe("Fruit-koktélreceptek", () => {
+  it("összetevő keresése név alapján", async () => {
+    const { FRUIT_COCKTAILS, findSeedItem } = await import("../src/stock");
+    const items = [{ name: "Coca Cola zéro 0,25 l" }, { name: "Coca Cola 0,25 l" }, { name: "Bacardi Carta Blanca 1 l" }, { name: "Cappy narancs 0,33 PET" }];
+    const li = FRUIT_COCKTAILS.find((r) => r.key === "longislandicetea")!;
+    expect(findSeedItem(li.ingredients[0], items)?.name).toBe("Coca Cola 0,25 l");
+    expect(findSeedItem(li.ingredients[1], items)?.name).toBe("Bacardi Carta Blanca 1 l");
+    const ts = FRUIT_COCKTAILS.find((r) => r.key === "tequilasunrise")!;
+    expect(findSeedItem(ts.ingredients[1], items)).toBeNull();
+    expect(li.ingredients.reduce((s, i) => s + (i.base_unit === "ml" && i.category === "tomeny" ? i.qty : 0), 0)).toBe(80);
+  });
+});

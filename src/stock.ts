@@ -369,3 +369,62 @@ export function saleCategoryFromFruit(fruitCat: string | null, name = ""): strin
   if (/kave|tea/.test(c)) return "kave_tea";
   return "egyeb";
 }
+
+// ---------------- Fruit-koktélreceptúrák (Ákos képernyőfotói, 2026-12-04) ----------------
+
+export interface SeedIngredient {
+  match: string[]; // a készletcikk nevének kulcsában (saleKey) mind szerepeljen
+  not?: string[]; // és ezek ne
+  name: string; // ha nincs ilyen készletcikk, ezzel a névvel vesszük fel
+  category: string;
+  base_unit: BaseUnit;
+  pack_size: number; // feltételezett kiszerelés új cikknél (ellenőrizendő)
+  pack_label: string;
+  count_open: number;
+  qty: number; // alapegység / adag
+}
+export interface SeedRecipe {
+  key: string; // a Fruit-név eleje (saleKey)
+  name: string; // új menütételnél
+  ingredients: SeedIngredient[];
+}
+
+const spirit = (match: string[], name: string, qtyCl: number): SeedIngredient => ({ match, name, category: "tomeny", base_unit: "ml", pack_size: 700, pack_label: "üveg", count_open: 1, qty: qtyCl * 10 });
+
+export const FRUIT_COCKTAILS: SeedRecipe[] = [
+  {
+    key: "longislandicetea",
+    name: "Long Island Ice Tea db",
+    ingredients: [
+      { match: ["cocacola", "0.25"], not: ["zero"], name: "Coca Cola 0,25 l", category: "udito", base_unit: "ml", pack_size: 250, pack_label: "üveg", count_open: 0, qty: 250 },
+      spirit(["bacardi"], "Bacardi fehér rum 0,7 l", 2),
+      spirit(["sierra"], "Sierra Tequila 0,7 l", 2),
+      spirit(["finlandia"], "Finlandia vodka 0,7 l", 2),
+      spirit(["beefeater"], "Beefeater gin 0,7 l", 2),
+    ],
+  },
+  {
+    key: "aperolspricc",
+    name: "Aperol spricc db",
+    ingredients: [
+      { match: ["prosecco"], name: "Ca di Rajo Prosecco 0,75 l", category: "bor", base_unit: "ml", pack_size: 750, pack_label: "üveg", count_open: 1, qty: 90 },
+      spirit(["aperol"], "Aperol 0,7 l", 6),
+    ],
+  },
+  {
+    key: "tequilasunrise",
+    name: "Tequila Sunrise koktél db",
+    ingredients: [
+      spirit(["sierra"], "Sierra Tequila 0,7 l", 4),
+      { match: ["cappynarancs", "0.25"], name: "Cappy narancs 0,25 l", category: "udito", base_unit: "ml", pack_size: 250, pack_label: "üveg", count_open: 0, qty: 250 },
+    ],
+  },
+];
+
+/** Melyik meglévő készletcikk felel meg az összetevőnek (a név kulcsa alapján). */
+export function findSeedItem<T extends { name: string }>(ing: Pick<SeedIngredient, "match" | "not">, items: T[]): T | null {
+  return items.find((i) => {
+    const k = saleKey(i.name);
+    return ing.match.every((m) => k.includes(m)) && !(ing.not ?? []).some((m) => k.includes(m));
+  }) ?? null;
+}
