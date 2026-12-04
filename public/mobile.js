@@ -141,6 +141,10 @@ export async function renderToday({ openEq = null } = {}) {
     ${haccpCard(haccpOpen)}
     ${authorityCard(auTasks)}
     <section class="card">
+      <h2>Készlet</h2>
+      <a class="button" href="#/standolas">Standolás, áttárolás</a>
+    </section>
+    <section class="card">
       <h2>Eltérés</h2>
       <a class="button" href="#/m/uj-elteres">Eltérés bejelentése</a>
       <a class="button" href="#/m/elteresek">Eltérések listája</a>

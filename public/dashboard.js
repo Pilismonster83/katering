@@ -34,6 +34,7 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   building: '<path d="M4 21V5l8-3v19M12 8h8v13M8 8v.01M8 12v.01M8 16v.01M16 12v.01M16 16v.01"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
   idea: '<path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M20 12h2M17.7 6.3l1.4-1.4"/><path d="M8 16a5 5 0 1 1 8 0c-.6.7-1 1.4-1 2.3V19H9v-.7c0-.9-.4-1.6-1-2.3zM10 22h4"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.list}</svg>`;
@@ -62,6 +63,7 @@ const GROUPS = [
   ["Pénzügy", [
     ["#/bo/kassza", "Kasszazárások", "Zárólapok, egyeztetés", "cash", "c3", "kassza", "warn"],
     ["#/bo/arres", "Árrés-figyelő", "Beszerzési ár a menüárhoz", "percent", "c3"],
+    ["#/bo/keszlet", "Készlet, standolás", "Standolás, eltérés, receptek", "box", "c3"],
     ["#/bo/kimutatas", "Kimutatás", "HACCP-kimutatás nyomtatásra", "report", "c3"],
   ]],
   ["Rendezvények", [

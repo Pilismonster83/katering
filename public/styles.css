@@ -777,3 +777,38 @@ body.modal-open { overflow: hidden; }
 .mg-cands .mg-qty { width: 5.5em; }
 .mg-search { width: 100%; max-width: 32rem; }
 .mg-vat { color: #8a5a00; white-space: nowrap; }
+
+/* ---------- Standolás, készlet ---------- */
+.st-scanrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.st-scanrow input { flex: 1 1 180px; margin: 0; }
+.st-scanrow button, .st-scanrow .button { width: auto; margin: 0; }
+.st-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-weight: normal; }
+.chk input { width: auto; margin: 0; }
+.st-group h2 { font-size: 1rem; margin-bottom: 4px; }
+.st-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 4px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.st-row:last-child { border-bottom: 0; }
+.st-row.done .st-name::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+.st-row:disabled { cursor: default; }
+.st-qty { text-align: right; white-space: nowrap; }
+.st-pick { max-height: 45dvh; overflow-y: auto; margin: 8px 0; }
+.st-sheet { max-height: 90dvh; overflow-y: auto; }
+.st-stepper { display: flex; gap: 8px; align-items: center; }
+.st-stepper button { width: 56px; height: 52px; font-size: 1.6rem; margin: 0; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.st-stepper input { flex: 1; text-align: center; font-size: 1.4rem; margin: 0; }
+.st-open-row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.st-open-row input { width: 110px; margin: 0; }
+.st-open-add { margin: 6px 0 10px; }
+.st-open-add input { width: 160px; display: inline-block; margin: 0 6px 6px 0; }
+.st-parts { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; margin-top: 6px; }
+.st-parts button { padding: 8px 0; font-size: .8rem; margin: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.st-total { font-size: 1.1rem; margin: 12px 0; }
+.st-num { width: 90px !important; text-align: right; display: inline-block; }
+tr.st-alarm td { background: #fde7e7; }
+.st-cam { position: fixed; inset: 0; background: #000; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.st-cam video { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.st-cam-frame { position: relative; width: 80%; height: 30%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+.st-cam-hint { position: relative; color: #fff; margin-top: 16px; }
+.st-cam button { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: auto; padding: 12px 28px; }
+.pill.warn { background: #fff3cd; color: #7a5a00; }
+.row-between > a.button { width: auto; }

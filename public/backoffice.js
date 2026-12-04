@@ -13,6 +13,7 @@ import { pageDocs, pageAuthorities } from "./authority.js";
 import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
 import { pageRequests, pageUnits, addMemberBox } from "./planning.js";
 import { pageMargin } from "./margin.js";
+import { pageStock } from "./stock.js";
 import { pageRegwatch } from "./regwatch.js";
 import { pageDashboard } from "./dashboard.js";
 import { renderDevRequests } from "./devreq.js";
@@ -32,6 +33,7 @@ const PAGES = [
   ["#/bo/kerelmek", "Szabadság és csere", "admin"],
   ["#/bo/kassza", "Kasszazárások", "cash"],
   ["#/bo/arres", "Árrés-figyelő", "admin"],
+  ["#/bo/keszlet", "Készlet, standolás", "admin"],
   ["#/bo/rendezvenyek", "Rendezvények", "admin"],
   ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
   ["#/bo/tudastar", "Tudástár", "admin"],
@@ -133,6 +135,15 @@ export async function renderBackoffice(route) {
     "#/bo/qr": (m) => pageQr(m, route),
     "#/bo/jogszabalyfigyelo": (m) => pageRegwatch(m, route),
     "#/bo/fejlesztes": (m) => renderDevRequests(route, m),
+    "#/bo/keszlet": (m) => pageStock(m, route),
+    "#/bo/keszlet/standolasok": (m) => pageStock(m, route),
+    "#/bo/keszlet/cikkek": (m) => pageStock(m, route),
+    "#/bo/keszlet/receptek": (m) => pageStock(m, route),
+    "#/bo/keszlet/bevetel": (m) => pageStock(m, route),
+    "#/bo/keszlet/eladas": (m) => pageStock(m, route),
+    "#/bo/keszlet/mozgasok": (m) => pageStock(m, route),
+    "#/bo/keszlet/javaslat": (m) => pageStock(m, route),
+    "#/bo/keszlet/beallitas": (m) => pageStock(m, route),
     "#/bo/arres": (m) => pageMargin(m, route),
     "#/bo/arres/parositas": (m) => pageMargin(m, route),
     "#/bo/arres/menu": (m) => pageMargin(m, route),
