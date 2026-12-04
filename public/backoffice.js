@@ -67,7 +67,7 @@ function visiblePages() {
 function shell(route, inner) {
   const pages = visiblePages();
   return `
-    <div class="bo ${route === "#/bo" ? "bo-home" : ""}">
+    <div class="bo ${route === "#/bo" || (route === "#/bo/fejlesztes" && !/[?&]id=/.test(location.hash)) ? "bo-home" : ""}">
       <aside class="bo-nav">${pages.map(([h, t]) => `<a href="${h}" class="${route === h ? "active" : ""}">${t}</a>`).join("")}</aside>
       <div class="bo-main">${inner}</div>
     </div>`;

@@ -7,7 +7,7 @@ import { readJson } from "../context";
 import { changeStmt } from "../changelog";
 import { attachStmts, attachmentsOf } from "./files";
 import { admins, notify, type NewNotif } from "../notify";
-import { MODULES, PRIORITIES, STATUSES, canEdit, commentRecipients, isModule, isOpen, isStatus, type Status } from "../devreq";
+import { MODULES, PRIORITIES, STATUSES, canEdit, commentRecipients, htmlToText, isModule, isOpen, isStatus, sanitizeHtml, type Status } from "../devreq";
 
 export const devreqApi = new Hono<AppEnv>();
 
@@ -17,6 +17,9 @@ interface ReqRow {
   number: number;
   title: string;
   description: string | null;
+  description_format: "text" | "html";
+  link_ref: string | null;
+  files: number;
   module: string;
   priority: 1 | 2 | 3;
   status: Status;
@@ -31,7 +34,8 @@ interface ReqRow {
 
 const SELECT = `SELECT r.*, u.display_name AS author_name,
   (SELECT COUNT(*) FROM dev_request_comments c WHERE c.request_id = r.id AND c.kind = 'hozzaszolas') AS comments,
-  (SELECT MAX(c.created_at) FROM dev_request_comments c WHERE c.request_id = r.id) AS last_activity
+  (SELECT MAX(c.created_at) FROM dev_request_comments c WHERE c.request_id = r.id) AS last_activity,
+  (SELECT COUNT(*) FROM attachments f WHERE f.owner_type = 'fejlesztes' AND f.owner_id = r.id) AS files
   FROM dev_requests r JOIN users u ON u.id = r.author_id`;
 
 function view(r: ReqRow, me: string) {
@@ -39,7 +43,11 @@ function view(r: ReqRow, me: string) {
     id: r.id,
     number: r.number,
     title: r.title,
-    description: r.description,
+    description: r.description_format === "html" ? null : r.description,
+    descriptionHtml: r.description_format === "html" ? r.description : null,
+    excerpt: (r.description_format === "html" ? htmlToText(r.description ?? "") : (r.description ?? "")).slice(0, 400),
+    linkRef: r.link_ref,
+    files: r.files,
     module: r.module,
     moduleLabel: MODULES[r.module as keyof typeof MODULES] ?? r.module,
     priority: r.priority,
@@ -92,12 +100,23 @@ devreqApi.get("/:id", async (c) => {
 interface NewBody {
   title: string;
   description: string;
+  descriptionHtml: string;
+  linkRef: string;
   module: string;
   priority: number;
   attachmentIds: string[];
 }
 
 const txt = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+
+/** Leírás: formázott (szűrt HTML) vagy sima szöveg. Üres formázott leírás = nincs leírás. */
+function descOf(b: Partial<{ description: string; descriptionHtml: string }>): { description: string | null; format: "text" | "html" } {
+  if (typeof b.descriptionHtml === "string") {
+    const html = sanitizeHtml(b.descriptionHtml);
+    return htmlToText(html) ? { description: html, format: "html" } : { description: null, format: "text" };
+  }
+  return { description: txt(b.description, 8000) || null, format: "text" };
+}
 const prio = (v: unknown): 1 | 2 | 3 => (v === 1 || v === 3 ? v : 2);
 
 devreqApi.post("/", async (c) => {
@@ -105,7 +124,8 @@ devreqApi.post("/", async (c) => {
   const b = await readJson<NewBody>(c);
   const title = txt(b.title, 200);
   if (!title) return c.json({ error: "Adj címet a kérésnek (egy mondatban, mit szeretnél)." }, 400);
-  const description = txt(b.description, 8000) || null;
+  const { description, format } = descOf(b);
+  const linkRef = txt(b.linkRef, 500) || null;
   const module = isModule(b.module) ? b.module : "egyeb";
   const priority = prio(b.priority);
   const id = crypto.randomUUID();
@@ -113,8 +133,8 @@ devreqApi.post("/", async (c) => {
   const number = next?.n ?? 1;
   await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO dev_requests (id, unit_id, number, title, description, module, priority, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(id, a.unit.id, number, title, description, module, priority, a.user.id),
+      "INSERT INTO dev_requests (id, unit_id, number, title, description, description_format, link_ref, module, priority, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(id, a.unit.id, number, title, description, format, linkRef, module, priority, a.user.id),
     ...(await attachStmts(c.env, a, b.attachmentIds, "fejlesztes", id)),
     changeStmt(c.env, { unitId: a.unit.id, userId: a.user.id, action: "letrehozas", entity: "fejlesztesi_keres", entityId: id, newValue: { number, title, module, priority } }),
   ]);
@@ -141,7 +161,7 @@ devreqApi.put("/:id", async (c) => {
   if (!r) return c.json({ error: "Nincs ilyen kérés." }, 404);
   const admin = isAdmin(a);
   const b = await readJson<NewBody & { status: string; note: string }>(c);
-  const editing = b.title !== undefined || b.description !== undefined || b.module !== undefined;
+  const editing = b.title !== undefined || b.description !== undefined || b.descriptionHtml !== undefined || b.linkRef !== undefined || b.module !== undefined;
   if (editing && !canEdit({ isAdmin: admin, isAuthor: r.author_id === a.user.id, status: r.status }))
     return c.json({ error: "Elfogadott kérést már csak hozzászólással lehet pontosítani." }, 403);
   if ((b.status !== undefined || b.priority !== undefined) && !admin) {
@@ -150,7 +170,8 @@ devreqApi.put("/:id", async (c) => {
   }
   const next = {
     title: b.title !== undefined ? txt(b.title, 200) : r.title,
-    description: b.description !== undefined ? txt(b.description, 8000) || null : r.description,
+    ...(b.description !== undefined || b.descriptionHtml !== undefined ? descOf(b) : { description: r.description, format: r.description_format }),
+    linkRef: b.linkRef !== undefined ? txt(b.linkRef, 500) || null : r.link_ref,
     module: b.module !== undefined && isModule(b.module) ? b.module : r.module,
     priority: b.priority !== undefined ? prio(b.priority) : r.priority,
     status: b.status !== undefined && isStatus(b.status) ? b.status : r.status,
@@ -161,9 +182,13 @@ devreqApi.put("/:id", async (c) => {
   const closedAt = statusChanged ? (isOpen(next.status) ? null : now) : r.closed_at;
   const note = txt(b.note, 4000);
   const stmts = [
-    c.env.DB.prepare("UPDATE dev_requests SET title = ?, description = ?, module = ?, priority = ?, status = ?, closed_at = ?, updated_at = ? WHERE id = ?").bind(
+    c.env.DB.prepare(
+      "UPDATE dev_requests SET title = ?, description = ?, description_format = ?, link_ref = ?, module = ?, priority = ?, status = ?, closed_at = ?, updated_at = ? WHERE id = ?",
+    ).bind(
       next.title,
       next.description,
+      next.format,
+      next.linkRef,
       next.module,
       next.priority,
       next.status,
