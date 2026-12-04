@@ -641,3 +641,30 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .offer-chip.no { background: #f0f0ee; color: var(--muted); text-decoration: line-through; }
 .offer-chip button { margin: 0; padding: 2px 8px; width: auto; font-size: .8rem; }
 #offerform { position: sticky; top: 64px; z-index: 5; }
+
+/* Árrés-figyelő */
+.mg-filter { margin-bottom: 8px; align-items: center; }
+.mg-sort { margin-left: auto; }
+.mg-table td.r, .mg-table th.r, table.log td.r, table.log th.r { text-align: right; white-space: nowrap; }
+.mg-row.piros td:first-child { border-left: 5px solid var(--bad); }
+.mg-row.sarga td:first-child { border-left: 5px solid #e0a800; }
+.mg-row.zold td:first-child { border-left: 5px solid var(--ok); }
+.mg-row.piros { background: #fff5f5; }
+.pill.mg-piros { background: #fde7e7; color: var(--bad); font-weight: 600; }
+.pill.mg-sarga { background: #fff3cd; color: #7a5a00; font-weight: 600; }
+.pill.mg-zold { background: #e3f2e5; color: var(--ok); }
+.mg-up { color: var(--bad); white-space: nowrap; }
+.mg-down { color: var(--ok); white-space: nowrap; }
+.mg-pair { margin-bottom: 10px; }
+.mg-src { white-space: nowrap; }
+.mg-targets { margin: 10px 0; display: grid; gap: 6px; }
+.mg-target { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mg-target .chk { margin: 0; }
+.mg-target select { flex: 1 1 260px; min-width: 0; margin: 0; }
+.mg-pack { display: flex; align-items: center; gap: 4px; margin: 0; white-space: nowrap; }
+.mg-pack input { width: 80px; margin: 0; }
+.mg-links { padding-left: 18px; }
+.mg-thr-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.mg-thr-row > :first-child { min-width: 160px; }
+.mg-thr-row label { display: flex; align-items: center; gap: 4px; margin: 0; }
+.mg-thr-row input { width: 70px; margin: 0; }

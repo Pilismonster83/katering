@@ -12,6 +12,7 @@ import { renderEventList, pageTemplates } from "./events.js";
 import { pageDocs, pageAuthorities } from "./authority.js";
 import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
 import { pageRequests, pageUnits, addMemberBox } from "./planning.js";
+import { pageMargin } from "./margin.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -26,6 +27,7 @@ const PAGES = [
   ["#/bo/beosztas/kimutatas", "Beosztási kimutatás", "leader"],
   ["#/bo/kerelmek", "Szabadság és csere", "admin"],
   ["#/bo/kassza", "Kasszazárások", "cash"],
+  ["#/bo/arres", "Árrés-figyelő", "admin"],
   ["#/bo/rendezvenyek", "Rendezvények", "admin"],
   ["#/bo/sablonok", "Rendezvény-sablonok", "admin"],
   ["#/bo/tudastar", "Tudástár", "admin"],
@@ -114,6 +116,10 @@ export async function renderBackoffice(route) {
     "#/bo/sablonok": (m) => pageTemplates(m, route),
     "#/bo/etelek": (m) => pageDishesAdmin(m, route),
     "#/bo/qr": (m) => pageQr(m, route),
+    "#/bo/arres": (m) => pageMargin(m, route),
+    "#/bo/arres/parositas": (m) => pageMargin(m, route),
+    "#/bo/arres/menu": (m) => pageMargin(m, route),
+    "#/bo/arres/betoltes": (m) => pageMargin(m, route),
   };
   const h = handlers[page] || pageToday;
   $app.innerHTML = shell(page, `<p class="muted">Betöltés…</p>`);
