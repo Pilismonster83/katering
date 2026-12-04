@@ -14,7 +14,8 @@ import {
   isGlassServing,
   level,
   lineId,
-  margin,
+  grossCost,
+  grossMargin,
   parseFruitPaste,
   productKey,
   round2,
@@ -60,6 +61,7 @@ interface LineRow {
   unit: string | null;
   net_unit_price: number;
   net_amount: number | null;
+  vat_rate: number | null;
   is_deposit: number;
   is_discount: number;
   is_credit_note: number;
@@ -87,6 +89,8 @@ interface Purchase {
   invoice: string;
   product: string;
   unitCost: number; // nettó Ft / eladási egység
+  vat: number | null; // a számlasor ÁFA-kulcsa
+  grossCost: number; // bruttó Ft / eladási egység
   packQty: number;
   key: string;
 }
@@ -107,7 +111,7 @@ async function purchasesByItem(env: Env, unitId: string): Promise<Map<string, Pu
     if (!usableLine(r as unknown as PurchaseLine)) continue;
     const pack = r.pack_qty > 0 ? r.pack_qty : 1;
     const list = map.get(r.sale_item_id) ?? [];
-    list.push({ date: r.issue_date, supplier: r.supplier, invoice: r.invoice_number, product: r.product, unitCost: round2(effectiveUnitPrice(r) / pack), packQty: pack, key: r.product_key });
+    list.push({ date: r.issue_date, supplier: r.supplier, invoice: r.invoice_number, product: r.product, unitCost: round2(effectiveUnitPrice(r) / pack), vat: r.vat_rate ?? null, grossCost: grossCost(effectiveUnitPrice(r) / pack, r.vat_rate), packQty: pack, key: r.product_key });
     map.set(r.sale_item_id, list);
   }
   return map;
@@ -130,8 +134,8 @@ marginApi.get("/overview", async (c) => {
     // Utolsó előtti beszerzés: ugyanannak a számlatételnek (azonos kiszerelés) az előző számlán szereplő ára.
     const prev = last ? (p.find((x) => x.key === last.key && x.invoice !== last.invoice && x.date <= last.date) ?? null) : null;
     const t = thresholdsFor(ts, it.category);
-    const m = last && it.price ? margin(it.price, it.vat_rate, last.unitCost) : null;
-    const prevM = prev && it.price ? margin(it.price, it.vat_rate, prev.unitCost) : null;
+    const m = last && it.price ? grossMargin(it.price, it.vat_rate, last.unitCost, last.vat) : null;
+    const prevM = prev && it.price ? grossMargin(it.price, it.vat_rate, prev.unitCost, prev.vat) : null;
     return {
       id: it.id,
       category: it.category,
@@ -141,8 +145,8 @@ marginApi.get("/overview", async (c) => {
       price: it.price,
       vat: it.vat_rate,
       last,
-      prev: prev ? { date: prev.date, supplier: prev.supplier, unitCost: prev.unitCost } : null,
-      change: last && prev ? { ft: round2(last.unitCost - prev.unitCost), pct: prev.unitCost > 0 ? Math.round(((last.unitCost - prev.unitCost) / prev.unitCost) * 1000) / 10 : null } : null,
+      prev: prev ? { date: prev.date, supplier: prev.supplier, unitCost: prev.unitCost, grossCost: prev.grossCost } : null,
+      change: last && prev ? { ft: round2(last.grossCost - prev.grossCost), pct: prev.grossCost > 0 ? Math.round(((last.grossCost - prev.grossCost) / prev.grossCost) * 1000) / 10 : null } : null,
       margin: m ? { ...m, level: level(m.pct, t) } : null,
       marginChange: m && prevM ? round2(m.pct - prevM.pct) : null,
       thresholds: t,
@@ -513,6 +517,7 @@ interface KeyGroup {
   unit: string | null;
   lastDate: string;
   lastPrice: number;
+  vat: number | null;
   count: number;
 }
 
@@ -537,6 +542,7 @@ async function keyGroups(env: Env, unitId: string): Promise<Map<string, KeyGroup
         unit: l.unit,
         lastDate: l.issue_date,
         lastPrice: round2(effectiveUnitPrice(l)),
+        vat: l.vat_rate ?? null,
         count: 1,
       });
   }
@@ -573,7 +579,7 @@ marginApi.get("/items/:id/candidates", async (c) => {
     if (!here && score < 0.3) continue;
     const pack = here ? here.pack_qty : (sug?.packQty ?? 1);
     const unitCost = pack > 0 ? round2(g.lastPrice / pack) : g.lastPrice;
-    const m = it.price ? margin(it.price, it.vat_rate, unitCost) : null;
+    const m = it.price ? grossMargin(it.price, it.vat_rate, unitCost, g.vat) : null;
     out.push({
       key: g.key,
       product: g.product,
@@ -582,12 +588,15 @@ marginApi.get("/items/:id/candidates", async (c) => {
       unit: g.unit,
       lastDate: g.lastDate,
       lastPrice: g.lastPrice,
+      vat: g.vat,
+      grossLastPrice: grossCost(g.lastPrice, g.vat),
       count: g.count,
       score,
       linked: !!here,
       packQty: pack,
       suggestedPack: sug?.packQty ?? 1,
       unitCost,
+      grossCost: grossCost(unitCost, g.vat),
       margin: m ? { ...m, level: level(m.pct, t) } : null,
       ignored: ls.some((l) => l.ignored),
       otherItems: ls.filter((l) => l.sale_item_id && l.sale_item_id !== it.id).map((l) => ({ id: l.sale_item_id, name: l.name })),

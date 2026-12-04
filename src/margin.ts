@@ -235,6 +235,37 @@ export function margin(grossSale: number, vatRate: number, unitCost: number): Ma
   return { netSale: round2(netSale), nominal: round2(nominal), pct: netSale > 0 ? Math.round((nominal / netSale) * 1000) / 10 : 0 };
 }
 
+/** Bruttó beszerzési egységár: a számla nettó egységára a számlán szereplő ÁFA-kulccsal (ha hiányzik, 27 %). */
+export function grossCost(netCost: number, costVat: number | null | undefined): number {
+  const v = Number.isFinite(Number(costVat)) && costVat !== null && costVat !== undefined ? Number(costVat) : 27;
+  return round2(netCost * (1 + v / 100));
+}
+
+export interface GrossMarginResult {
+  grossSale: number; // bruttó menüár (Ft)
+  grossCost: number; // bruttó beszerzési egységár (Ft)
+  nominal: number; // bruttó menüár − bruttó beszerzési ár (Ft)
+  pct: number; // árrés a bruttó menüár %-ában
+  netPct: number; // ugyanez nettó/nettó alapon (eltérő ÁFA-kulcsnál ez a valós, levonható ÁFÁ-val)
+  vatMismatch: boolean; // a beszerzés és az eladás ÁFA-kulcsa eltér
+}
+
+/** Ákos kérése (2026-12-04): bruttó beszerzési árat a bruttó menüárhoz. Azonos ÁFA-kulcsnál a % ugyanaz, mint nettóban. */
+export function grossMargin(grossSale: number, saleVat: number, netCost: number, costVat: number | null | undefined): GrossMarginResult {
+  const gc = grossCost(netCost, costVat);
+  const nominal = grossSale - gc;
+  const net = margin(grossSale, saleVat, netCost);
+  const cv = costVat === null || costVat === undefined ? 27 : Number(costVat);
+  return {
+    grossSale,
+    grossCost: gc,
+    nominal: round2(nominal),
+    pct: grossSale > 0 ? Math.round((nominal / grossSale) * 1000) / 10 : 0,
+    netPct: net.pct,
+    vatMismatch: cv !== saleVat,
+  };
+}
+
 export type Level = "piros" | "sarga" | "zold";
 export function level(pct: number, t: Thresholds): Level {
   return pct < t.piros ? "piros" : pct < t.sarga ? "sarga" : "zold";
