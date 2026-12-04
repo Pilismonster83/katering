@@ -672,3 +672,4 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .mg-cands td.mg-sub { background: var(--surface-2, #f4f4f4); }
 .mg-cands .mg-qty { width: 5.5em; }
 .mg-search { width: 100%; max-width: 32rem; }
+.mg-vat { color: #8a5a00; white-space: nowrap; }

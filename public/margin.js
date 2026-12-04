@@ -56,7 +56,7 @@ async function pageOverview(main, page, q) {
   main.innerHTML = `
     <div class="row-between"><h1>Árrés-figyelő</h1><span class="muted small">Utolsó számla: ${r.meta.lastInvoice ? fmtDate(r.meta.lastInvoice) : "–"} · betöltve: ${r.meta.importedAt ? fmtDateTime(r.meta.importedAt) : "–"}</span></div>
     ${tabs(page, { "#/bo/arres/parositas": r.meta.unpaired || "" })}
-    <p class="muted">Beszerzési ár: az utolsó beszállítói számla nettó egységára (ONE), eladási egységre vetítve (karton, hordó, palackméret szerint). Árrés: a nettó eladási árhoz képest (a menüár ÁFA nélkül). Töményitaloknál az üveges eladási ár az alap.</p>
+    <p class="muted">Minden ár <b>bruttó</b> (ÁFÁ-val). Beszerzési ár: az utolsó beszállítói számla (ONE) nettó egységára a számlán szereplő ÁFA-kulccsal bruttósítva, eladási egységre vetítve (karton, hordó, palackméret szerint). Árrés: bruttó menüár − bruttó beszerzési ár, a bruttó menüár %-ában. Ha a számla és a menü ÁFA-kulcsa azonos (italoknál 27 %), a % ugyanannyi, mintha nettóban számolnánk. Töményitaloknál az üveges eladási ár az alap.</p>
     <div class="kpis mg-kpis">
       <a class="kpi bad" href="${link({ rend: "arres" })}"><b>${counts.piros}</b><span>elolvadt árrés</span></a>
       <a class="kpi warn" href="${link({ rend: "arres" })}"><b>${counts.sarga}</b><span>figyelendő</span></a>
@@ -74,7 +74,7 @@ async function pageOverview(main, page, q) {
       <span class="muted small mg-sort">Rendezés: <a href="${link({ rend: "arres" })}">árrés</a> · <a href="${link({ rend: "valtozas" })}">áremelés</a> · <a href="${link({ rend: "nev" })}">név</a></span>
     </div>
     <div class="table-wrap"><table class="log mg-table">
-      <thead><tr><th>Termék</th><th class="r">Menüár<br><span class="muted small">bruttó</span></th><th class="r">Utolsó beszerzés<br><span class="muted small">nettó / eladási egység</span></th><th>Forrás</th><th class="r">Változás<br><span class="muted small">előzőhöz képest</span></th><th class="r">Árrés<br><span class="muted small">Ft</span></th><th class="r">Árrés<br><span class="muted small">%</span></th></tr></thead>
+      <thead><tr><th>Termék</th><th class="r">Menüár<br><span class="muted small">bruttó</span></th><th class="r">Utolsó beszerzés<br><span class="muted small">bruttó / eladási egység</span></th><th>Forrás</th><th class="r">Változás<br><span class="muted small">bruttó, előzőhöz képest</span></th><th class="r">Árrés<br><span class="muted small">bruttó Ft</span></th><th class="r">Árrés<br><span class="muted small">% a bruttó menüárból</span></th></tr></thead>
       <tbody>${rows.map(rowHtml).join("") || `<tr><td colspan="7" class="muted">Nincs ilyen tétel.</td></tr>`}</tbody>
     </table></div>
     <p class="muted small">Színek: piros = az árrés a ${pct(r.thresholds.piros)} alatt van (elolvadt), sárga = ${pct(r.thresholds.sarga)} alatt. A küszöb kategóriánként a <a href="#/bo/arres/betoltes">Adatok betöltése</a> fül alján állítható.</p>`;
@@ -87,11 +87,11 @@ function rowHtml(x) {
   return `<tr class="mg-row ${lv}">
     <td><a href="#/bo/arres?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a><br><span class="muted small">${esc(x.categoryLabel)}${x.saleUnit ? " · " + esc(x.saleUnit) : ""}</span></td>
     <td class="r">${huf(x.price)}</td>
-    <td class="r">${x.last ? `<b>${huf(x.last.unitCost, x.last.unitCost < 100 ? 1 : 0)}</b>${x.last.packQty !== 1 ? `<br><span class="muted small">${huf(x.last.unitCost * x.last.packQty)} / ${fmtQty(x.last.packQty)}</span>` : ""}` : `<a class="muted small" href="#/bo/arres/parositas">párosítás kell</a>`}</td>
+    <td class="r">${x.last ? `<b>${huf(x.last.grossCost, x.last.grossCost < 100 ? 1 : 0)}</b><br><span class="muted small">nettó ${huf(x.last.unitCost, x.last.unitCost < 100 ? 1 : 0)} + ${x.last.vat ?? 27} % ÁFA</span>${x.last.packQty !== 1 ? `<br><span class="muted small">${huf(x.last.grossCost * x.last.packQty)} / ${fmtQty(x.last.packQty)}</span>` : ""}` : `<a class="muted small" href="#/bo/arres/parositas">párosítás kell</a>`}</td>
     <td class="mg-src">${x.last ? `<a href="#/bo/arres?id=${encodeURIComponent(x.id)}&forras=1" title="Beszerzési források, párosítás javítása">${esc(shortSupplier(x.last.supplier))}</a><br><span class="muted small">${fmtDate(x.last.date)}</span>` : ""}</td>
     <td class="r">${arrow}</td>
     <td class="r">${x.margin ? huf(x.margin.nominal) : "–"}</td>
-    <td class="r">${x.margin ? `<span class="pill mg-${lv}" title="${LEVEL_LABEL[lv]}">${pct(x.margin.pct)}</span>${x.marginChange ? `<br><span class="muted small">${x.marginChange > 0 ? "+" : ""}${pct(x.marginChange)} pont</span>` : ""}` : x.price ? "–" : `<span class="muted small">nincs menüár</span>`}</td>
+    <td class="r">${x.margin ? `<span class="pill mg-${lv}" title="${LEVEL_LABEL[lv]}">${pct(x.margin.pct)}</span>${x.margin.vatMismatch ? `<br><span class="mg-vat small" title="A számla ÁFA-kulcsa (${x.last.vat ?? 27} %) eltér a menüárétól (${x.vat} %). A levonható ÁFA miatt a valós, nettó árrés: ${pct(x.margin.netPct)}">eltérő ÁFA · nettó ${pct(x.margin.netPct)}</span>` : ""}${x.marginChange ? `<br><span class="muted small">${x.marginChange > 0 ? "+" : ""}${pct(x.marginChange)} pont</span>` : ""}` : x.price ? "–" : `<span class="muted small">nincs menüár</span>`}</td>
   </tr>`;
 }
 
@@ -123,8 +123,8 @@ async function itemPage(main, id) {
     <section class="card"><h2>Beszerzések</h2>
       ${
         r.purchases.length
-          ? `<div class="table-wrap"><table class="log"><thead><tr><th>Dátum</th><th>Beszállító</th><th>Számlatétel</th><th class="r">Nettó / eladási egység</th></tr></thead><tbody>${r.purchases
-              .map((p) => `<tr><td>${fmtDate(p.date)}</td><td>${esc(shortSupplier(p.supplier))}<br><span class="muted small">${esc(p.invoice)}</span></td><td>${esc(p.product)}</td><td class="r">${huf(p.unitCost, p.unitCost < 100 ? 1 : 0)}</td></tr>`)
+          ? `<div class="table-wrap"><table class="log"><thead><tr><th>Dátum</th><th>Beszállító</th><th>Számlatétel</th><th class="r">Nettó / eladási egység</th><th class="r">ÁFA</th><th class="r">Bruttó / eladási egység</th></tr></thead><tbody>${r.purchases
+              .map((p) => `<tr><td>${fmtDate(p.date)}</td><td>${esc(shortSupplier(p.supplier))}<br><span class="muted small">${esc(p.invoice)}</span></td><td>${esc(p.product)}</td><td class="r">${huf(p.unitCost, p.unitCost < 100 ? 1 : 0)}</td><td class="r">${p.vat ?? 27} %</td><td class="r"><b>${huf(p.grossCost, p.grossCost < 100 ? 1 : 0)}</b></td></tr>`)
               .join("")}</tbody></table></div>`
           : `<p class="muted">Nincs beszerzés.</p>`
       }
@@ -171,15 +171,15 @@ async function renderCandidates(box, id, reload) {
     if (more) rest = rest.slice(0, 8);
     const row = (c) => `<tr class="${c.linked ? "mg-linked" : ""}" data-key="${esc(c.key)}">
       <td>${esc(c.product)}<br><span class="muted small">${c.suppliers.map((x) => esc(shortSupplier(x))).join(", ")} · utoljára ${fmtDate(c.lastDate)} · ${c.count} számlán${c.otherItems.length ? ` · ehhez is: ${c.otherItems.map((o) => esc(o.name)).join(", ")}` : ""}${c.ignored ? " · elrejtve (nem menütétel)" : ""}</span></td>
-      <td class="r">${huf(c.lastPrice, c.lastPrice < 100 ? 1 : 0)}<br><span class="muted small">/ ${esc((c.unit || "db").replace("PIECE", "db"))}</span></td>
+      <td class="r">${huf(c.grossLastPrice, c.grossLastPrice < 100 ? 1 : 0)}<br><span class="muted small">nettó ${huf(c.lastPrice, c.lastPrice < 100 ? 1 : 0)} + ${c.vat ?? 27} % / ${esc((c.unit || "db").replace("PIECE", "db"))}</span></td>
       <td class="r"><label class="mg-pack">× <input class="mg-qty" inputmode="decimal" value="${String(c.packQty).replace(".", ",")}"></label></td>
-      <td class="r"><b class="mg-uc">${huf(c.unitCost, c.unitCost < 100 ? 1 : 0)}</b></td>
-      <td class="r mg-mp">${c.margin ? `<span class="pill mg-${c.margin.level}">${pct(c.margin.pct)}</span>` : "–"}</td>
+      <td class="r"><b class="mg-uc">${huf(c.grossCost, c.grossCost < 100 ? 1 : 0)}</b></td>
+      <td class="r mg-mp">${c.margin ? `<span class="pill mg-${c.margin.level}">${pct(c.margin.pct)}</span>${c.margin.vatMismatch ? `<br><span class="mg-vat small" title="Eltérő ÁFA-kulcs: a nettó árrés ${pct(c.margin.netPct)}">eltérő ÁFA</span>` : ""}` : "–"}</td>
       <td class="r">${c.linked ? `<button class="secondary small-btn" data-act="set" type="button">Szorzó mentése</button> <button class="link" data-act="unlink" type="button">leválaszt</button>` : `<button class="primary small-btn" data-act="set" type="button">Hozzáad</button>`}</td>
     </tr>`;
     box.innerHTML = `
       <p><input type="search" class="mg-search" placeholder="Keresés a számlatételek között (pl. cola, Metro)" value="${esc(filter)}"></p>
-      <div class="table-wrap"><table class="log mg-cands"><thead><tr><th>Számlatétel</th><th class="r">Utolsó ár<br><span class="muted small">nettó</span></th><th class="r">Szorzó</th><th class="r">Egységár<br><span class="muted small">eladási egységre</span></th><th class="r">Árrés</th><th></th></tr></thead>
+      <div class="table-wrap"><table class="log mg-cands"><thead><tr><th>Számlatétel</th><th class="r">Utolsó ár<br><span class="muted small">bruttó / beszerzési egység</span></th><th class="r">Szorzó</th><th class="r">Egységár<br><span class="muted small">bruttó / eladási egység</span></th><th class="r">Árrés<br><span class="muted small">% a bruttó menüárból</span></th><th></th></tr></thead>
       <tbody>
         ${linked.length ? linked.map(row).join("") : `<tr><td colspan="6" class="muted">Ehhez a menütételhez még nincs számlatétel párosítva. Válassz az alábbi alternatívák közül.</td></tr>`}
         ${rest.length ? `<tr><td colspan="6" class="mg-sub"><b>Alternatívák</b> <span class="muted small">hasonló nevű számlatételek más számlákról és beszállítóktól</span></td></tr>${rest.map(row).join("")}` : ""}
@@ -204,11 +204,10 @@ async function renderCandidates(box, id, reload) {
       qty.addEventListener("input", () => {
         const v = num(qty.value);
         if (!(v > 0)) return;
-        const uc = c.lastPrice / v;
+        const uc = c.grossLastPrice / v;
         tr.querySelector(".mg-uc").textContent = huf(uc, uc < 100 ? 1 : 0);
         if (r.item.price) {
-          const net = r.item.price / (1 + r.item.vat / 100);
-          const p = Math.round(((net - uc) / net) * 1000) / 10;
+          const p = Math.round(((r.item.price - uc) / r.item.price) * 1000) / 10;
           const pill = tr.querySelector(".mg-mp .pill");
           if (pill) pill.textContent = pct(p);
         }
@@ -247,7 +246,7 @@ async function pagePairing(main, page) {
   const groupHtml = (g, i) => {
     const sug = g.suggestions;
     return `<div class="card mg-pair" data-i="${i}">
-      <div class="row-between"><div><b>${esc(g.product)}</b><br><span class="muted small">${esc(shortSupplier(g.supplier))} · utoljára ${fmtDate(g.lastDate)} · ${huf(g.lastPrice, g.lastPrice < 100 ? 1 : 0)} / ${esc((g.unit || "db").replace("PIECE", "db"))} · ${g.count} számlán</span></div>
+      <div class="row-between"><div><b>${esc(g.product)}</b><br><span class="muted small">${esc(shortSupplier(g.supplier))} · utoljára ${fmtDate(g.lastDate)} · nettó ${huf(g.lastPrice, g.lastPrice < 100 ? 1 : 0)} / ${esc((g.unit || "db").replace("PIECE", "db"))} · ${g.count} számlán</span></div>
         <button class="secondary small-btn" data-ignore="${i}" type="button">Nem menütétel</button></div>
       <div class="mg-targets">
         ${(sug.length ? sug : [{ itemId: "", packQty: 1, score: 0 }])
@@ -351,7 +350,7 @@ async function pagePaired(main, page) {
   const target = (itemId, pack, on, note) => `<div class="mg-target"><label class="chk"><input type="checkbox" class="mg-on" ${on ? "checked" : ""}></label><select class="mg-item">${opts(itemId)}</select>
       <label class="mg-pack">× <input class="mg-qty" inputmode="decimal" value="${String(pack).replace(".", ",")}"></label> ${note}</div>`;
   const card = (g, i) => `<div class="card mg-pair" data-i="${i}">
-    <div class="row-between"><div><b>${esc(g.product)}</b><br><span class="muted small">${g.suppliers.map((x) => esc(shortSupplier(x))).join(", ")}${g.lastDate ? ` · utoljára ${fmtDate(g.lastDate)} · ${huf(g.lastPrice, g.lastPrice < 100 ? 1 : 0)} / ${esc((g.unit || "db").replace("PIECE", "db"))}` : ""} · ${g.count} számlán</span></div>
+    <div class="row-between"><div><b>${esc(g.product)}</b><br><span class="muted small">${g.suppliers.map((x) => esc(shortSupplier(x))).join(", ")}${g.lastDate ? ` · utoljára ${fmtDate(g.lastDate)} · nettó ${huf(g.lastPrice, g.lastPrice < 100 ? 1 : 0)} / ${esc((g.unit || "db").replace("PIECE", "db"))}` : ""} · ${g.count} számlán</span></div>
       <button class="link" data-unpair="${i}" type="button">leválaszt</button></div>
     <div class="mg-targets">
       ${g.targets.map((t) => target(t.saleItemId, t.packQty, true, `<a class="small" href="#/bo/arres?id=${encodeURIComponent(t.saleItemId)}&forras=1">források</a>`)).join("")}
@@ -472,7 +471,7 @@ async function pageImport(main, page) {
       <div id="oneRes"></div>
     </section>
     <section class="card"><h2>Színkódolás küszöbei</h2>
-      <p class="muted">Az árrés a nettó eladási ár %-ában. Ez alatt piros (elolvadt), illetve sárga (figyelni). Kategóriánként eltérhet; üresen hagyva az általános érték érvényes.</p>
+      <p class="muted">Az árrés a bruttó menüár %-ában (bruttó menüár − bruttó beszerzési ár). Ez alatt piros (elolvadt), illetve sárga (figyelni). Kategóriánként eltérhet; üresen hagyva az általános érték érvényes.</p>
       <form id="tf" class="mg-thr">
         <div class="mg-thr-row"><b>Általános</b><label>piros &lt; <input name="piros" inputmode="decimal" value="${t.piros}"> %</label><label>sárga &lt; <input name="sarga" inputmode="decimal" value="${t.sarga}"> %</label></div>
         ${Object.entries(ov.categories)

@@ -135,3 +135,25 @@ describe("Fruit beillesztés", () => {
     expect(categoryFromFruit("Koktélok")).toBeNull();
   });
 });
+
+describe("bruttó/bruttó árrés", async () => {
+  const { grossMargin, grossCost } = await import("../src/margin");
+  it("azonos ÁFA-kulcsnál a % megegyezik a nettóval, a Ft bruttó", () => {
+    const m = grossMargin(650, 27, 233.08, 27);
+    expect(grossCost(233.08, 27)).toBe(296.01);
+    expect(m.grossCost).toBe(296.01);
+    expect(m.nominal).toBe(353.99);
+    expect(m.pct).toBe(m.netPct);
+    expect(m.vatMismatch).toBe(false);
+  });
+  it("eltérő ÁFA-kulcsot jelez, a nettó árrést is visszaadja", () => {
+    const m = grossMargin(800, 27, 300, 18);
+    expect(m.vatMismatch).toBe(true);
+    expect(m.grossCost).toBe(354);
+    expect(m.pct).toBe(55.8);
+    expect(m.netPct).toBe(52.4);
+  });
+  it("hiányzó ÁFA-kulcsnál 27 %", () => {
+    expect(grossCost(100, null)).toBe(127);
+  });
+});
