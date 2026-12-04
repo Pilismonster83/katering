@@ -13,9 +13,13 @@ import { pageDocs, pageAuthorities } from "./authority.js";
 import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
 import { pageRequests, pageUnits, addMemberBox } from "./planning.js";
 import { pageMargin } from "./margin.js";
+import { pageRegwatch } from "./regwatch.js";
+import { pageDashboard } from "./dashboard.js";
+import { renderDevRequests } from "./devreq.js";
 
 const PAGES = [
-  ["#/bo", "Mai állapot", "admin"],
+  ["#/bo", "Kezdőlap", "leader"],
+  ["#/bo/mai", "Mai állapot", "admin"],
   ["#/bo/naplo", "Hűtőnapló", "admin"],
   ["#/bo/haccp", "HACCP-naplók", "admin"],
   ["#/bo/elteresek", "Eltérések", "admin"],
@@ -36,6 +40,7 @@ const PAGES = [
   ["#/bo/havi", "Havi belső ellenőrzés", "admin"],
   ["#/bo/oktatas", "Oktatás", "admin"],
   ["#/bo/hatosagok", "Hatósági ellenőrzések", "admin"],
+  ["#/bo/jogszabalyfigyelo", "Jogszabályfigyelő", "admin"],
   ["#/bo/iratok", "Céges iratok", "docs"],
   ["#/bo/dolgozoi-iratok", "Dolgozói iratok", "empdocs"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
@@ -47,17 +52,22 @@ const PAGES = [
   ["#/bo/beallitasok", "Beállítások", "admin"],
   ["#/bo/egysegek", "Egységek", "super"],
   ["#/bo/valtozasnaplo", "Változásnapló", "admin"],
+  ["#/bo/fejlesztes", "Fejlesztési kérések", "leader"],
 ];
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
 
-function shell(route, inner) {
+function visiblePages() {
   const me = state.me;
-  const pages = PAGES.filter(([, , need]) =>
+  return PAGES.filter(([, , need]) =>
     need === "cash" ? me.cash?.seeAll || me.cash?.record : need === "docs" ? me.docs?.company : need === "empdocs" ? me.docs?.employee : need === "super" ? me.leaderRole === "superadmin" : need !== "admin" || me.isAdmin,
   );
+}
+
+function shell(route, inner) {
+  const pages = visiblePages();
   return `
-    <div class="bo">
+    <div class="bo ${route === "#/bo" || (route === "#/bo/fejlesztes" && !/[?&]id=/.test(location.hash)) ? "bo-home" : ""}">
       <aside class="bo-nav">${pages.map(([h, t]) => `<a href="${h}" class="${route === h ? "active" : ""}">${t}</a>`).join("")}</aside>
       <div class="bo-main">${inner}</div>
     </div>`;
@@ -70,11 +80,15 @@ export async function renderBackoffice(route) {
     // Könyvelő-bérszámfejtő: beosztási kimutatás, kasszazárások, céges és dolgozói iratok.
     const cashPage = page === "#/bo/kassza" && (me.cash?.seeAll || me.cash?.record);
     const docPage = (page === "#/bo/iratok" && me.docs?.company) || (page === "#/bo/dolgozoi-iratok" && me.docs?.employee);
-    const target = cashPage || docPage ? page : "#/bo/beosztas/kimutatas";
+    const devPage = page === "#/bo/fejlesztes";
+    const homePage = page === "#/bo";
+    const target = cashPage || docPage || devPage || homePage ? page : "#/bo/beosztas/kimutatas";
     $app.innerHTML = shell(target, `<p class="muted">Betöltés…</p>`);
     const main = $app.querySelector(".bo-main");
     try {
-      if (cashPage) await pageCash(main);
+      if (homePage) await pageDashboard(main, new Set(visiblePages().map(([h]) => h)), me);
+      else if (devPage) await renderDevRequests(route, main);
+      else if (cashPage) await pageCash(main);
       else if (docPage) await pageDocs(main, route, page === "#/bo/dolgozoi-iratok" ? "dolgozoi" : "ceges");
       else await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
     } catch (e) {
@@ -83,7 +97,8 @@ export async function renderBackoffice(route) {
     return;
   }
   const handlers = {
-    "#/bo": pageToday,
+    "#/bo": (m) => pageDashboard(m, new Set(visiblePages().map(([h]) => h)), me),
+    "#/bo/mai": pageToday,
     "#/bo/naplo": pageLog,
     "#/bo/elteresek": pageDeviations,
     "#/bo/haccp": (m) => pageHaccp(m, route),
@@ -116,6 +131,8 @@ export async function renderBackoffice(route) {
     "#/bo/sablonok": (m) => pageTemplates(m, route),
     "#/bo/etelek": (m) => pageDishesAdmin(m, route),
     "#/bo/qr": (m) => pageQr(m, route),
+    "#/bo/jogszabalyfigyelo": (m) => pageRegwatch(m, route),
+    "#/bo/fejlesztes": (m) => renderDevRequests(route, m),
     "#/bo/arres": (m) => pageMargin(m, route),
     "#/bo/arres/parositas": (m) => pageMargin(m, route),
     "#/bo/arres/menu": (m) => pageMargin(m, route),
@@ -153,7 +170,7 @@ async function pageToday(main) {
       <a class="kpi ${today.openDeviations ? "bad" : "ok"}" href="#/bo/elteresek"><b>${today.openDeviations}</b><span>nyitott eltérés</span></a>
       <a class="kpi" href="#/bo/muszakok"><b>${open.length}</b><span>nyitott műszak</span></a>
       <div class="kpi ${today.equipment.some((e) => e.recheck) ? "warn" : ""}"><b>${today.equipment.filter((e) => e.recheck).length}</b><span>esedékes újramérés</span></div>
-      <a class="kpi ${late ? "bad" : "ok"}" href="#/bo"><b>${late}</b><span>késő feladat</span></a>
+      <a class="kpi ${late ? "bad" : "ok"}" href="#/bo/mai"><b>${late}</b><span>késő feladat</span></a>
       <a class="kpi ${inc.overdue ? "bad" : inc.open ? "warn" : "ok"}" href="#/bo/jelentesek"><b>${inc.open}</b><span>nyitott jelentés${inc.overdue ? `, ebből ${inc.overdue} lejárt határidejű` : ""}</span></a>
     </div>
     ${tasksTable(tasks, board)}

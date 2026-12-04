@@ -175,3 +175,23 @@ Backoffice → **Árrés-figyelő** (csak admin és szuperadmin). Termékenként
 - **Menüárak:** a Fruit *Törzsadatok → Termék árak* táblázata beillesztve (`POST /api/margin/items/import`). A cikktörzs (`sale_items`, `sale_item_prices`) a későbbi kassza alapja: egy sor egy eladható kiszerelés, az árváltozás dátummal megmarad; a kassza a `GET /api/margin/changes?since=` végponttal követi a változásokat.
 - **Beszerzés:** a ONE NAV beszállítói számlatételeinek JSON-exportja (`POST /api/margin/purchases/import`, cég a `one_ceg` beállítás szerint, Kiskopár: `PIL`). Betétdíj, göngyöleg, jóváírás, kerekítés, szállítási díj nem számít árnak; kedvezményes sornál a sor összegéből számol. A közvetlen ONE-szinkron a ONE API-kulcsával jön.
 - **Párosítás:** a számlatétel (normalizált név) egyszer köthető a menütételhez, kiszereléssel (×: hány eladási egység lesz egy beszerzési egységből; 30 l-es hordó, 0,5 l → 60). A rendszer javasol; az egyértelmű egyezések egy gombbal elfogadhatók. A konyhai alapanyagok „nem menütétel”-ként elrejthetők.
+
+## Jogszabályfigyelő (admin)
+
+Backoffice → **Jogszabályfigyelő** (az MTB ONE jogszabályfigyelőjének mintájára). A bisztróra vonatkozó jogszabályok (élelmiszer-higiénia, vendéglátás, NTAK, pénztárgép és adó, foglalkoztatás, munka- és tűzvédelem, hulladék, fogyasztóvédelem) hatályos változata a Nemzeti Jogszabálytárban. Induló lista: 19 njt-jogszabály + 2 uniós rendelet kézi figyeléssel (migráció 0021).
+
+- **Ellenőrzés:** naponta egyszer, reggel 5 órától (a percenkénti cron jogszabályonként, legfeljebb 3-at percenként), vagy kézzel az *Ellenőrzés most* gombbal. Forrás: `POST https://njt.jog.gov.hu/ajax/collectAllDocumentVersion.json` (`documentId=2007-68-20-82`), ez adja a hatályos és a már kihirdetett, később hatályba lépő változatokat (a 3000-01-01 = dátum nélküli módosítás).
+- **Jelzések:** *változott* (új hatályos változat, nincs tudomásul véve), *átvezetendő* (az eljárásrend régebbi változathoz igazodik), *várható módosítás*, *kézi* (nem njt-link), *hiba*. Új hatályos változatnál és új várható módosításnál az adminok értesítést kapnak.
+- **Tudomásul vettem** = látta; **Átvezettük** = az eljárásrend, a listák, a tudástár már a hatályos változathoz igazodnak (nyilvántartási dátum). Minden lépés a jogszabály történetében és a változásnaplóban.
+
+## Fejlesztési kérések
+
+Mindenki beadhat kérést a Katering fejlesztésére (telefonon: *Fiókom → Fejlesztési kérés*, `#/fejlesztes`; backoffice: *Fejlesztési kérések*), az MTB ONE kérés-kártyáinak mintájára: cím, részletek, érintett menü, sürgősség, képernyőfotó (`attachments.owner_type = 'fejlesztes'`). Az egység minden tagja látja és hozzászólhat. Státusz (beküldve → elfogadva → folyamatban → kész / elutasítva) és prioritás: admin; a szerző a még beküldött kérését szerkesztheti. Értesítés: új kérésről az adminok, státuszváltásról a szerző, hozzászólásról a szerző és a korábbi hozzászólók (nem admin hozzászólásáról az adminok is).
+
+## Backoffice-kezdőlap és alkalmazás frissítések
+
+Számítógépen (legalább 900 px széles ablakban) a vezető belépés után a **Kezdőlapon** (`#/bo`) nyit, az MTB ONE mintájára: a backoffice modulok csoportosított csempéken, a teendő-számlálóval (`GET /api/dashboard`: nyitott eltérés, selejtezés, jelentés, jóváhagyandó szabadság/csere, visszaigazolandó vállalás, piszkozat kasszazárás, közelgő rendezvény, tudástár-tervezet, nyitott hatósági intézkedés, jogszabályváltozás, beküldött fejlesztési kérés). A régi „Mai állapot” lap: `#/bo/mai`. Telefonon a dolgozói nézet (Mai teendőim) marad a kezdőoldal.
+
+Jobb oldalt az **Alkalmazás frissítések** görgethető listája (dátum, modul, leírás). A lista a `src/releases.ts` fájlban van: minden kiadásnál új sor kerül az elejére.
+
+A kérések oszlopos táblán (Kérés / Elfogadva / Folyamatban / Kész, kérésre Elutasítva) jelennek meg, kereséssel, modul- és személyszűrővel; az „Új kérés” ablakban formázott leírás (félkövér, dőlt, aláhúzott, felsorolás, hivatkozás), kapcsolódó hivatkozás és képernyőkép-beillesztés. A formázott leírást a kiszolgáló szűri (`sanitizeHtml`: csak b/i/u/lista/bekezdés/sortörés és http(s)/mailto hivatkozás marad), migráció 0022.
