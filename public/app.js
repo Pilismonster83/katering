@@ -15,6 +15,7 @@ import { renderHandover } from "./handover.js";
 import { renderAuthority, renderInspectionForm, renderInspection, renderInspectionList, renderDoc, myDocsBox } from "./authority.js";
 import { renderReview, renderTraining, myTrainingsBox } from "./leader.js";
 import { renderAvailability, renderSwaps, renderCalendar, calendarBox } from "./planning.js";
+import { renderDevRequests, devreqBox } from "./devreq.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -187,6 +188,8 @@ export function parentOf(route) {
   if (path.startsWith("#/kassza/")) return "#/kassza";
   if (path.startsWith("#/hatosag/")) return "#/hatosag";
   if (path.startsWith("#/irat/")) return "#/hatosag";
+  if (path.startsWith("#/fejlesztes/")) return "#/fejlesztes";
+  if (path === "#/fejlesztes") return "#/fiok";
   if (path.startsWith("#/m/jelentes/") && path !== "#/m/jelentes/uj") return "#/m/jelentesek";
   return "#/";
 }
@@ -277,6 +280,7 @@ export async function render() {
   if (route === "#/hatosag/lista") return renderInspectionList();
   if (route.startsWith("#/hatosag/e/")) return renderInspection(route.split("/").pop().split("?")[0]);
   if (route.startsWith("#/irat/")) return renderDoc(route.split("/").pop().split("?")[0]);
+  if (route === "#/fejlesztes" || route.startsWith("#/fejlesztes?") || route.startsWith("#/fejlesztes/")) return renderDevRequests(route);
   if (route === "#/atnezes") return renderReview();
   if (route.startsWith("#/oktatas/")) return renderTraining(route.split("/").pop().split("?")[0]);
   if (route.startsWith("#/atadas/")) return renderHandover(route.split("/").pop().split("?")[0]);
@@ -344,12 +348,14 @@ function renderAccount() {
       <button class="secondary" id="logout">Kijelentkezés</button>
       <p class="muted small">A kijelentkezés nem zárja le a műszakot.</p>
     </section>
+    <div id="mydev"></div>
     <div id="mytrain"></div>
     <div id="mycal"></div>
     <div id="mydocs"></div>
     <div id="pushbox"></div>
     <div id="pwbox"></div>`;
   pushSetup(document.getElementById("pushbox"));
+  devreqBox(document.getElementById("mydev"));
   myDocsBox(document.getElementById("mydocs"));
   myTrainingsBox(document.getElementById("mytrain"));
   if (me.workRoles.length) calendarBox(document.getElementById("mycal"));

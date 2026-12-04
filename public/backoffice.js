@@ -13,6 +13,8 @@ import { pageDocs, pageAuthorities } from "./authority.js";
 import { pageReviews, pageMonthly, pageTrainings } from "./leader.js";
 import { pageRequests, pageUnits, addMemberBox } from "./planning.js";
 import { pageMargin } from "./margin.js";
+import { pageRegwatch } from "./regwatch.js";
+import { renderDevRequests } from "./devreq.js";
 
 const PAGES = [
   ["#/bo", "Mai állapot", "admin"],
@@ -36,6 +38,7 @@ const PAGES = [
   ["#/bo/havi", "Havi belső ellenőrzés", "admin"],
   ["#/bo/oktatas", "Oktatás", "admin"],
   ["#/bo/hatosagok", "Hatósági ellenőrzések", "admin"],
+  ["#/bo/valtozasfigyelo", "Változásfigyelő", "admin"],
   ["#/bo/iratok", "Céges iratok", "docs"],
   ["#/bo/dolgozoi-iratok", "Dolgozói iratok", "empdocs"],
   ["#/bo/uzenetek", "Üzenetek", "admin"],
@@ -47,6 +50,7 @@ const PAGES = [
   ["#/bo/beallitasok", "Beállítások", "admin"],
   ["#/bo/egysegek", "Egységek", "super"],
   ["#/bo/valtozasnaplo", "Változásnapló", "admin"],
+  ["#/bo/fejlesztes", "Fejlesztési kérések", "leader"],
 ];
 
 const ROLE_LABEL = { pultos: "Pultos", szakacs: "Szakács" };
@@ -70,11 +74,13 @@ export async function renderBackoffice(route) {
     // Könyvelő-bérszámfejtő: beosztási kimutatás, kasszazárások, céges és dolgozói iratok.
     const cashPage = page === "#/bo/kassza" && (me.cash?.seeAll || me.cash?.record);
     const docPage = (page === "#/bo/iratok" && me.docs?.company) || (page === "#/bo/dolgozoi-iratok" && me.docs?.employee);
-    const target = cashPage || docPage ? page : "#/bo/beosztas/kimutatas";
+    const devPage = page === "#/bo/fejlesztes";
+    const target = cashPage || docPage || devPage ? page : "#/bo/beosztas/kimutatas";
     $app.innerHTML = shell(target, `<p class="muted">Betöltés…</p>`);
     const main = $app.querySelector(".bo-main");
     try {
-      if (cashPage) await pageCash(main);
+      if (devPage) await renderDevRequests(route, main);
+      else if (cashPage) await pageCash(main);
       else if (docPage) await pageDocs(main, route, page === "#/bo/dolgozoi-iratok" ? "dolgozoi" : "ceges");
       else await pageRosterReport(main, route.startsWith("#/bo/beosztas/kimutatas") ? route : "#/bo/beosztas/kimutatas");
     } catch (e) {
@@ -116,6 +122,8 @@ export async function renderBackoffice(route) {
     "#/bo/sablonok": (m) => pageTemplates(m, route),
     "#/bo/etelek": (m) => pageDishesAdmin(m, route),
     "#/bo/qr": (m) => pageQr(m, route),
+    "#/bo/valtozasfigyelo": (m) => pageRegwatch(m, route),
+    "#/bo/fejlesztes": (m) => renderDevRequests(route, m),
     "#/bo/arres": (m) => pageMargin(m, route),
     "#/bo/arres/parositas": (m) => pageMargin(m, route),
     "#/bo/arres/menu": (m) => pageMargin(m, route),

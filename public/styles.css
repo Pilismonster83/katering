@@ -668,3 +668,29 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .mg-thr-row > :first-child { min-width: 160px; }
 .mg-thr-row label { display: flex; align-items: center; gap: 4px; margin: 0; }
 .mg-thr-row input { width: 70px; margin: 0; }
+
+/* Változásfigyelő */
+.count-in { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: #e8e6e1; font-size: .8rem; text-align: center; }
+.tabs a.active .count-in { background: rgba(255,255,255,.25); }
+.rw-domain { font-size: 1.05rem; margin: 18px 0 6px; }
+.rw-table td { vertical-align: top; }
+.rw-table tr.rw-changed td:first-child { border-left: 4px solid var(--bad); }
+.rw-table tr.rw-stale td:first-child { border-left: 4px solid #e0a800; }
+.rw-table tr.rw-off { opacity: .55; }
+.pill.rw-planned { background: #e8eefc; color: #2747a0; }
+.rw-events { list-style: none; padding: 0; margin: 0; }
+.rw-events li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.pre { white-space: pre-wrap; }
+
+/* Fejlesztési kérések */
+.dr-list { display: grid; gap: 8px; }
+.card.dr-card { display: block; text-decoration: none; color: inherit; margin: 0; padding: 12px 14px; }
+.card.dr-card.bekuldve { border-left: 6px solid #e0a800; }
+.card.dr-card.elfogadva, .card.dr-card.folyamatban { border-left: 6px solid #2747a0; }
+.card.dr-card.kesz { border-left: 6px solid var(--ok); }
+.card.dr-card.elutasitva { border-left: 6px solid var(--line); opacity: .75; }
+.pill.dr-accepted { background: #e8eefc; color: #2747a0; }
+.pill.dr-progress { background: #f3e8fd; color: #6a2c91; }
+.dr-comments { list-style: none; padding: 0; margin: 0 0 12px; }
+.dr-comments li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.dr-comments li.dr-status { color: var(--muted); }
