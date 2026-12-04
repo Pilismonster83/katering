@@ -94,3 +94,24 @@ describe("fejlesztési kérések", () => {
     expect(commentRecipients({ authorId: "a", commenterIds: ["a"], adminIds: ["x"], actorId: "x", actorIsAdmin: true })).toEqual(["a"]);
   });
 });
+
+import { htmlToText, sanitizeHtml } from "../src/devreq";
+describe("formázott leírás szűrése", () => {
+  it("engedett tagok maradnak, attribútum nélkül", () => {
+    expect(sanitizeHtml('<b style="color:red">vastag</b> <i>dőlt</i><ul><li>egy</li></ul>')).toBe("<b>vastag</b> <i>dőlt</i><ul><li>egy</li></ul>");
+  });
+  it("script, eseménykezelő, javascript: link eltűnik", () => {
+    expect(sanitizeHtml('<img src=x onerror=alert(1)>szöveg<script>alert(1)</script>')).toBe("szöveg");
+    expect(sanitizeHtml('<a href="javascript:alert(1)">x</a>')).toBe("<a>x</a>");
+    expect(sanitizeHtml('<a href="https://one.mtb.group/#requests" onclick="x()">ONE</a>')).toBe('<a href="https://one.mtb.group/#requests" target="_blank" rel="noopener noreferrer">ONE</a>');
+    expect(sanitizeHtml('<div onmouseover="x()">a</div>')).toBe("<div>a</div>");
+  });
+  it("lezáratlan tag bezárul, entitás nem duplázódik", () => {
+    expect(sanitizeHtml("<b>félkész")).toBe("<b>félkész</b>");
+    expect(sanitizeHtml("A &amp; B &lt;c&gt; & d")).toBe("A &amp; B &lt;c&gt; &amp; d");
+    expect(sanitizeHtml('"><svg onload=alert(1)>')).toBe("&quot;&gt;");
+  });
+  it("szöveges kivonat", () => {
+    expect(htmlToText("<p>Első</p><ul><li>a &amp; b</li></ul>")).toBe("Első\na & b");
+  });
+});
