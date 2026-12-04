@@ -669,7 +669,7 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .mg-thr-row label { display: flex; align-items: center; gap: 4px; margin: 0; }
 .mg-thr-row input { width: 70px; margin: 0; }
 
-/* Változásfigyelő */
+/* Jogszabályfigyelő */
 .count-in { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: #e8e6e1; font-size: .8rem; text-align: center; }
 .tabs a.active .count-in { background: rgba(255,255,255,.25); }
 .rw-domain { font-size: 1.05rem; margin: 18px 0 6px; }
@@ -694,3 +694,37 @@ body.presenting .doc-page img { max-height: 100vh; width: auto; }
 .dr-comments { list-style: none; padding: 0; margin: 0 0 12px; }
 .dr-comments li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .dr-comments li.dr-status { color: var(--muted); }
+
+/* Backoffice-kezdőlap (csempék, alkalmazás frissítések) */
+.bo.bo-home { grid-template-columns: 1fr; }
+.bo.bo-home .bo-nav { display: none; }
+.db { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.db h1 { margin-bottom: 2px; }
+.db-group { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
+.db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.db-tile { position: relative; display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s; min-height: 72px; }
+.db-tile:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
+.db-ic { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; }
+.db-ic svg { width: 24px; height: 24px; }
+.db-txt { display: flex; flex-direction: column; min-width: 0; }
+.db-txt b { font-size: .98rem; }
+.db-txt span { font-size: .8rem; color: var(--muted); }
+.db-badge { position: absolute; top: 8px; right: 8px; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; font-size: .78rem; font-weight: 700; display: grid; place-items: center; background: #e8eefc; color: #2747a0; }
+.db-badge.bad { background: var(--bad); color: #fff; }
+.db-badge.warn { background: #ffd24d; color: #5a4300; }
+.db-tile.c1 .db-ic { background: #e3f2e5; color: #2e7d32; }
+.db-tile.c2 .db-ic { background: #e8eefc; color: #2747a0; }
+.db-tile.c3 .db-ic { background: #fff3cd; color: #7a5a00; }
+.db-tile.c4 .db-ic { background: #fde7e7; color: #b3261e; }
+.db-tile.c5 .db-ic { background: #f3e8fd; color: #6a2c91; }
+.db-tile.c6 .db-ic { background: #ececea; color: #444; }
+.db-side { position: sticky; top: 70px; }
+.db-releases { max-height: calc(100vh - 220px); min-height: 240px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.db-rel { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.db-rel:last-child { border-bottom: 0; }
+.db-rel-head { display: flex; gap: 12px; align-items: baseline; }
+.db-rel-date { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; color: var(--muted); font-size: .85rem; }
+.db-rel-mod { font-size: .82rem; }
+.db-rel p { margin: 4px 0 0; font-size: .9rem; }
+@media (max-width: 1100px) { .db { grid-template-columns: 1fr; } .db-side { position: static; } .db-releases { max-height: 360px; } }
+@media (max-width: 600px) { .db-grid { grid-template-columns: 1fr 1fr; } .db-tile { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 12px; } .db-txt span { display: none; } }

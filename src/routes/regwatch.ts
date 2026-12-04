@@ -1,4 +1,4 @@
-// Változásfigyelő (Ákos kérése, 2026-12-04, az MTB ONE jogszabályfigyelőjének mintájára): a bisztróra vonatkozó
+// Jogszabályfigyelő (Ákos kérése, 2026-12-04, az MTB ONE jogszabályfigyelőjének mintájára): a bisztróra vonatkozó
 // jogszabályok hatályos változata a Nemzeti Jogszabálytárban. Naponta ellenőrizzük (cron), új hatályos változatnál
 // és új várható módosításnál az admin értesítést kap. Admin (és szuperadmin) kezeli.
 import { Hono } from "hono";
@@ -299,7 +299,7 @@ export async function checkOne(env: Env, unit: UnitRow, id: string, now = new Da
             e.kind === "valtozas"
               ? `Új hatályos változat, hatályos ettől: ${huDate(e.to)} (előző: ${huDate(e.from)}). ${r.activities ? "Érinti: " + r.activities + ". " : ""}Nézd át, kell-e módosítani az eljárásrendet.`
               : `Kihirdetett módosítás, hatálybalépés: ${huDate(e.to)}. ${r.activities ? "Érinti: " + r.activities + "." : ""}`,
-          link: `#/bo/valtozasfigyelo?id=${encodeURIComponent(r.id)}`,
+          link: `#/bo/jogszabalyfigyelo?id=${encodeURIComponent(r.id)}`,
           dedupeKey: `jogszabaly:${r.id}:${e.kind}:${e.to}`,
         })),
       ),

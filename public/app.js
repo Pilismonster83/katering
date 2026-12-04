@@ -324,6 +324,7 @@ function renderLogin() {
     try {
       await api("/auth/login/password", { body: { username: form.username.value, password: form.password.value } });
       await reloadMe();
+      landing();
       render();
     } catch (err) {
       document.getElementById("err").textContent = err.message;
@@ -408,8 +409,15 @@ function renderChangePassword(forced, target) {
   };
 }
 
+/** Számítógépen a vezető a backoffice-kezdőlapon nyit (telefonon a Mai teendőim marad). */
+function landing() {
+  const me = state.me;
+  if (me?.isLeader && (!location.hash || location.hash === "#/") && matchMedia("(min-width: 900px)").matches) history.replaceState(null, "", location.pathname + location.search + "#/bo");
+}
+
 (async () => {
   await reloadMe();
+  landing();
   render();
   flushOutbox();
 })();

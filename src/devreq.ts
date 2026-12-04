@@ -24,7 +24,7 @@ export const MODULES = {
   tudastar: "Tudástár, allergének",
   hatosag: "Hatóság, iratok, oktatás",
   arres: "Árrés-figyelő",
-  valtozasfigyelo: "Változásfigyelő",
+  valtozasfigyelo: "Jogszabályfigyelő",
   ertesites: "Értesítések",
   fiok: "Belépés, fiók",
   backoffice: "Backoffice egyéb",

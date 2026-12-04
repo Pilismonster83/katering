@@ -1,4 +1,4 @@
-// Változásfigyelő: jogszabályok hatályos változatának követése a Nemzeti Jogszabálytárban (njt.jog.gov.hu),
+// Jogszabályfigyelő: jogszabályok hatályos változatának követése a Nemzeti Jogszabálytárban (njt.jog.gov.hu),
 // az MTB ONE jogszabályfigyelőjének mintájára. Itt a tiszta (tesztelhető) logika; a lekérdezés és a mentés a
 // routes/regwatch.ts-ben van.
 

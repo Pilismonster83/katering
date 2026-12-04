@@ -1,8 +1,8 @@
-// Változásfigyelő (admin, backoffice): jogszabályok hatályos változata a Nemzeti Jogszabálytárban, az MTB ONE mintájára.
+// Jogszabályfigyelő (admin, backoffice): jogszabályok hatályos változata a Nemzeti Jogszabálytárban, az MTB ONE mintájára.
 import { api, esc, fmtDateTime, toast } from "./lib.js";
 import { go } from "./app.js";
 
-const BASE = "#/bo/valtozasfigyelo";
+const BASE = "#/bo/jogszabalyfigyelo";
 const d = (s) => (s ? s.replaceAll("-", ".") : "–");
 
 const FILTERS = [
@@ -45,7 +45,7 @@ async function listPage(main, q) {
   for (const x of rows) byDomain.set(x.domain, [...(byDomain.get(x.domain) || []), x]);
   main.innerHTML = `
     <div class="row-between">
-      <h1>Változásfigyelő</h1>
+      <h1>Jogszabályfigyelő</h1>
       <div class="inline-actions"><button class="secondary auto" id="chk">Ellenőrzés most</button><a class="button small-btn" href="${BASE}?uj=1">+ Jogszabály</a></div>
     </div>
     <p class="muted">A bisztróra vonatkozó jogszabályok hatályos változata a <a href="https://njt.jog.gov.hu" target="_blank" rel="noopener">Nemzeti Jogszabálytárban</a>. Naponta egyszer ellenőrizzük (reggel 5 órától). Új hatályos változatnál vagy kihirdetett, várható módosításnál értesítést kapsz. <b>Tudomásul vettem</b>: láttad a változást. <b>Átvezettük</b>: az eljárásrend, a listák és a tudástár már a hatályos változathoz igazodnak.</p>
