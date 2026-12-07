@@ -16,6 +16,7 @@ import { renderAuthority, renderInspectionForm, renderInspection, renderInspecti
 import { renderReview, renderTraining, myTrainingsBox } from "./leader.js";
 import { renderAvailability, renderSwaps, renderCalendar, calendarBox } from "./planning.js";
 import { renderDevRequests, devreqBox } from "./devreq.js";
+import { renderStockHome, renderCount } from "./stock.js";
 
 const $nav = document.getElementById("nav");
 const $topbar = document.querySelector(".topbar");
@@ -186,6 +187,7 @@ export function parentOf(route) {
   if (path.startsWith("#/m/beosztas/")) return "#/m/beosztas";
   if (path.startsWith("#/rendezveny/")) return "#/rendezvenyek";
   if (path.startsWith("#/kassza/")) return "#/kassza";
+  if (path.startsWith("#/standolas/")) return "#/standolas";
   if (path.startsWith("#/hatosag/")) return "#/hatosag";
   if (path.startsWith("#/irat/")) return "#/hatosag";
   if (path.startsWith("#/fejlesztes/")) return "#/fejlesztes";
@@ -271,6 +273,8 @@ export async function render() {
   if (route.startsWith("#/m/beosztas")) return renderRosterMobile(route);
   if (route.startsWith("#/m/meres/")) return renderToday({ openEq: route.split("/").pop() });
   if (route === "#/m/ertesitesek") return renderNotifications();
+  if (route === "#/standolas") return renderStockHome();
+  if (route.startsWith("#/standolas/")) return renderCount(route.split("/").pop().split("?")[0]);
   if (route === "#/kassza") return renderCashList();
   if (route.startsWith("#/kassza/")) return renderCashForm(route.split("/").pop().split("?")[0], { correcting: route.includes("javit=1") });
   if (route === "#/rendezvenyek" || route.startsWith("#/rendezvenyek?")) return renderEventList(route);

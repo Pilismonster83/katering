@@ -8,6 +8,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { date: "2026-12-07", module: "Tudástár", text: "Fagyasztás: a vásárolt húspogácsa a beérkezés napján, érintetlenül lefagyasztható (feltételek a kártyán); tojás: mosatlanul tároljuk, mosni csak közvetlenül feltörés előtt szabad." },
+  { date: "2026-12-04", module: "Készlet, standolás", text: "Standolás telefonon gyári vonalkóddal (kamera vagy vonalkódolvasó), teli darab + nyitott üveg grammban; receptek (ital, koktél, étel), bevételezés a ONE-számlákból, Fruit-eladás betöltése, eltéréskimutatás forintban." },
   { date: "2026-12-04", module: "Fejlesztési kérések", text: "Kérések oszlopos táblán (Kérés, Elfogadva, Folyamatban, Kész), kereséssel, modul- és személyszűrővel; az „Új kérés” ablakban formázott leírás, kapcsolódó hivatkozás és képernyőkép-beillesztés." },
   { date: "2026-12-04", module: "Kezdőlap", text: "Backoffice-kezdőlap modulcsempékkel: számítógépen az admin ide érkezik; a csempék mutatják, hol van teendő (nyitott eltérés, jóváhagyandó kérés, jogszabályváltozás…)." },
   { date: "2026-12-04", module: "Alkalmazás frissítések", text: "Új lista a kezdőlapon: mi változott az alkalmazásban, dátummal és modullal." },
