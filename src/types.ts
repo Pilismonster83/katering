@@ -2,6 +2,8 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   APP_URL: string;
+  /** További saját címek, ahonnan Microsoft-fiókkal be lehet lépni (vesszővel elválasztva). */
+  APP_URLS_EXTRA?: string;
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ENTRA_CLIENT_SECRET: string;

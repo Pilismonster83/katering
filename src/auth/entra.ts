@@ -34,15 +34,21 @@ async function pkceChallenge(verifier: string): Promise<string> {
   return b64url(new Uint8Array(d));
 }
 
-export function redirectUri(env: Env): string {
-  return `${env.APP_URL.replace(/\/$/, "")}/auth/callback`;
+/**
+ * A visszatérési cím arra a címre mutat, amelyen a felhasználó belép (a folyamat sütije is ahhoz tartozik),
+ * de csak az APP_URL vagy az APP_URLS_EXTRA valamelyike lehet. Mindegyiket fel kell venni az Entra-alkalmazásba.
+ */
+export function redirectUri(env: Env, origin: string): string {
+  const base = env.APP_URL.replace(/\/$/, "");
+  const extra = (env.APP_URLS_EXTRA ?? "").split(",").map((u) => u.trim().replace(/\/$/, ""));
+  return `${extra.includes(origin) ? origin : base}/auth/callback`;
 }
 
 export function authority(env: Env): string {
   return `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/oauth2/v2.0`;
 }
 
-export async function startFlow(env: Env, returnTo: string, loginHint?: string): Promise<{ url: string; flow: EntraFlowState }> {
+export async function startFlow(env: Env, origin: string, returnTo: string, loginHint?: string): Promise<{ url: string; flow: EntraFlowState }> {
   const flow: EntraFlowState = {
     state: randomB64url(),
     nonce: randomB64url(),
@@ -52,7 +58,7 @@ export async function startFlow(env: Env, returnTo: string, loginHint?: string):
   const params = new URLSearchParams({
     client_id: env.ENTRA_CLIENT_ID,
     response_type: "code",
-    redirect_uri: redirectUri(env),
+    redirect_uri: redirectUri(env, origin),
     response_mode: "query",
     scope: SCOPES,
     state: flow.state,
@@ -92,13 +98,13 @@ export function validateIdTokenClaims(
   return { oid: claims.oid, email: email.toLowerCase(), name: (claims.name as string) ?? email };
 }
 
-export async function finishFlow(env: Env, code: string, flow: EntraFlowState): Promise<EntraIdentity> {
+export async function finishFlow(env: Env, origin: string, code: string, flow: EntraFlowState): Promise<EntraIdentity> {
   const body = new URLSearchParams({
     client_id: env.ENTRA_CLIENT_ID,
     client_secret: env.ENTRA_CLIENT_SECRET,
     grant_type: "authorization_code",
     code,
-    redirect_uri: redirectUri(env),
+    redirect_uri: redirectUri(env, origin),
     code_verifier: flow.verifier,
     scope: SCOPES,
   });

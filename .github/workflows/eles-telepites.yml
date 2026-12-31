@@ -2,7 +2,7 @@
 # Indul: push az „eles” ágra, vagy kézzel (Actions → Éles telepítés → Run workflow).
 # Első admin: kézi indításnál az „elso_admin” kapcsoló, push esetén „[elso-admin]” a commit üzenetben.
 # Repo-titkok: MTB_CLOUDFLARE_API_TOKEN (Workers Scripts, D1, Workers R2 Storage: Edit; saját domainhez az mtb.group zónán Workers Routes: Edit),
-# MTB_CLOUDFLARE_ACCOUNT_ID. A tesztpéldány titkaihoz és fiókjához nem nyúl.
+# MTB_CLOUDFLARE_ACCOUNT_ID; Microsoft-belépéshez MTB_ENTRA_CLIENT_ID és MTB_ENTRA_CLIENT_SECRET. A tesztpéldány titkaihoz és fiókjához nem nyúl.
 name: Éles telepítés
 
 on:
@@ -80,7 +80,19 @@ jobs:
             jq -c '.errors' <<<"$van"
             exit 1
           fi
-      - run: npm run deploy 2>&1 | tee deploy.log | tee -a ci.log
+      - name: Telepítés
+        env:
+          ENTRA_ID: ${{ secrets.MTB_ENTRA_CLIENT_ID }}
+          ENTRA_SECRET: ${{ secrets.MTB_ENTRA_CLIENT_SECRET }}
+        run: |
+          if [ -n "$ENTRA_ID" ] && [ -n "$ENTRA_SECRET" ]; then
+            # Előbb a titok, hogy az új azonosító már a hozzá tartozó titokkal induljon.
+            printf '%s' "$ENTRA_SECRET" | npx wrangler secret put ENTRA_CLIENT_SECRET --env="" 2>&1 | tee -a ci.log
+            npm run deploy -- --var "ENTRA_CLIENT_ID:$ENTRA_ID" 2>&1 | tee deploy.log | tee -a ci.log
+          else
+            echo "::warning title=Microsoft-belépés::Nincs beállítva: hiányzik az MTB_ENTRA_CLIENT_ID vagy az MTB_ENTRA_CLIENT_SECRET repo-titok."
+            npm run deploy 2>&1 | tee deploy.log | tee -a ci.log
+          fi
       - name: Első admin
         if: ${{ inputs.elso_admin || contains(github.event.head_commit.message, '[elso-admin]') }}
         run: node scripts/elso-admin.mjs 2>&1 | tee -a ci.log
