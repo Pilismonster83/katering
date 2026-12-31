@@ -40,7 +40,7 @@ async function pkceChallenge(verifier: string): Promise<string> {
  */
 export function redirectUri(env: Env, origin: string): string {
   const base = env.APP_URL.replace(/\/$/, "");
-  const extra = (env.APP_URLS_EXTRA ?? "").split(",").map((u) => u.trim().replace(/\/$/, ""));
+  const extra = (env.APP_URLS_EXTRA ?? "").split(",").map((u) => u.trim().replace(/\/$/, "")).filter(Boolean);
   return `${extra.includes(origin) ? origin : base}/auth/callback`;
 }
 
