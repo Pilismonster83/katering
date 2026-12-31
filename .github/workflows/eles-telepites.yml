@@ -119,3 +119,58 @@ jobs:
         run: |
           msg=$(tail -n 40 ci.log 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' | grep -v '^\s*$' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=Hibanapló::$msg"
+
+  # A katering.mtb.group címet a Tukan DNS-e egy CNAME-mel a cim-atjaro Pages-projektre irányítja (lásd cim-atjaro/wrangler.toml).
+  # A tokennek Cloudflare Pages: Edit jog is kell. Hiba esetén az alkalmazás a workers.dev címen tovább működik.
+  cim:
+    needs: telepites
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.MTB_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.MTB_CLOUDFLARE_ACCOUNT_ID }}
+      PROJEKT: katering-mtb
+      CIM: katering.mtb.group
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci 2>&1 | tee -a ci.log
+      - name: Címátjáró telepítése és a saját cím felvétele
+        run: |
+          exec > >(tee -a ci.log) 2>&1
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' "$@"; }
+          wrangler="$PWD/node_modules/.bin/wrangler"
+          p=$(cf "$api/$PROJEKT")
+          if ! jq -e .success >/dev/null <<<"$p"; then
+            jq -c .errors <<<"$p"
+            "$wrangler" pages project create "$PROJEKT" --production-branch main
+          fi
+          # A repón kívülről telepítjük, mert a wrangler különben a gyökér wrangler.jsonc-jét használná.
+          mappa=$(mktemp -d)
+          cp -r cim-atjaro/. "$mappa/"
+          (cd "$mappa" && "$wrangler" pages deploy --project-name "$PROJEKT" --branch main --commit-dirty=true)
+          cel=$(cf "$api/$PROJEKT" | jq -er .result.subdomain)
+          d=$(cf "$api/$PROJEKT/domains/$CIM")
+          jq -e .success >/dev/null <<<"$d" || d=$(cf -X POST --data "{\"name\":\"$CIM\"}" "$api/$PROJEKT/domains")
+          jq -e .success >/dev/null <<<"$d" || { jq -c .errors <<<"$d"; exit 1; }
+          echo "::notice title=CNAME célcím::$CIM → $cel (állapot: $(jq -r .result.status <<<"$d"), ellenőrzés: $(jq -c '.result | {validation_data, verification_data}' <<<"$d"))"
+          for i in $(seq 1 12); do
+            k=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://$cel/api/me" || true)
+            echo "próba $i: $cel/api/me → $k"
+            [ "$k" = 401 ] && exit 0
+            sleep 10
+          done
+          exit 1
+      - name: Hibanapló (annotációként)
+        if: failure()
+        run: |
+          msg=$(tail -n 40 ci.log 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' | grep -v '^\s*$' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Hibanapló::$msg"

@@ -1,0 +1,11 @@
+# Címátjáró: Cloudflare Pages-projekt a katering.mtb.group címhez.
+# Az mtb.group zóna a Tukan Cloudflare-fiókjában van, ezért a Worker nem kaphat közvetlenül egyéni domaint.
+# A Pages elfogad máshol kezelt aldomaint: a Tukan CNAME-je a projekt pages.dev címére mutat,
+# a projekt pedig minden kérést változatlanul továbbad a „katering” Workernek.
+name = "katering-mtb"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[services]]
+binding = "KATERING"
+service = "katering"

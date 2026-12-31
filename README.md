@@ -43,9 +43,11 @@ Később: percenkénti időzített futtatás (feladatok, emlékeztetők), web pu
 2. **D1 adatbázis:** `npx wrangler d1 create katering`, a kapott azonosító a `wrangler.jsonc` → `database_id` mezőbe, majd `npm run db:migrate:remote`.
 3. **Titok:** `npx wrangler secret put ENTRA_CLIENT_SECRET` (csak itt, soha ne a repóba vagy chatbe).
 4. **Induló adatok:** a migráció felveszi a Kiskopár Bisztrót, az induló személyeket (Széles Ákos szuperadmin) és a berendezéseket. A dolgozók első jelszavát az admin adja ki a Jogosultságok lapon.
-5. **Telepítés:** `npm run deploy`. A `www.katering.mtb.group` Custom Domain akkor jön létre, ha az `mtb.group` zóna ugyanabban a Cloudflare-fiókban van.
+5. **Telepítés:** `npm run deploy`.
 
 **GitHubról (helyi Node.js nélkül):** a repó titkai közé kell az `MTB_CLOUDFLARE_API_TOKEN` és az `MTB_CLOUDFLARE_ACCOUNT_ID`, utána az `eles` ágra pusholás indítja az `.github/workflows/eles-telepites.yml` folyamatot. Amíg a saját cím nincs bekötve, a Katering a `https://katering.<fiók>.workers.dev` címen indul (a futás összegzése kiírja). A Microsoft-belépéshez az Entra-alkalmazás azonosítója `MTB_ENTRA_CLIENT_ID`, a titka `MTB_ENTRA_CLIENT_SECRET` néven kerül a repó titkai közé. Ez létrehozza a D1-et és az R2-t (ha még nincs), migrál és telepít. Amíg a Microsoft-belépés nincs bekötve, az első indításnál a commit üzenetbe `[elso-admin]` kell: létrejön a `katering.admin` szuperadmin, az első jelszava a futás összegzésébe kerül, belépéskor cserélni kell.
+
+**Végleges cím (`katering.mtb.group`):** az `mtb.group` zónát a Tukan kezeli a saját Cloudflare-fiókjában, ezért a Worker nem kaphat közvetlenül egyéni domaint. A `cim-atjaro/` egy apró Pages-projekt, amely minden kérést továbbad a `katering` Workernek; a telepítő ehhez veszi fel a címet, és kiírja a CNAME célcímét. A Tukan DNS-ében: `katering` CNAME → a kiírt `….pages.dev` cím. A tokenhez ehhez *Cloudflare Pages: Edit* jog is kell.
 
 ## Tesztpéldány (kipróbáláshoz)
 
