@@ -99,3 +99,36 @@ export function defaultSlot(now: Date, hours: DayHours | null): "nyitas" | "zara
   const mid = (hours.open.getTime() + hours.close.getTime()) / 2;
   return now.getTime() < mid ? "nyitas" : "zaras";
 }
+
+// --- Ismétlődő listák időszakai (2. ütem) ---
+
+export type Schedule = "napi" | "heti" | "havi" | "eves";
+
+/** ISO-hét kulcsa, pl. 2026-W49 (a hét hétfőn kezdődik). */
+export function isoWeekKey(day: string): string {
+  const d = new Date(day + "T12:00:00Z");
+  const wd = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - wd); // az adott hét csütörtöke dönti el az évet
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+/** Az időszak kulcsa, amelybe a helyi nap esik. */
+export function periodKey(schedule: Schedule, day: string): string {
+  if (schedule === "heti") return isoWeekKey(day);
+  if (schedule === "havi") return day.slice(0, 7);
+  if (schedule === "eves") return day.slice(0, 4);
+  return day;
+}
+
+/** Az időszak utolsó helyi napja (vasárnap, hónap vége, december 31.). */
+export function periodLastDay(schedule: Schedule, day: string): string {
+  if (schedule === "heti") return addDays(day, 7 - weekdayOf(day));
+  if (schedule === "havi") {
+    const [y, m] = day.split("-").map(Number);
+    return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  }
+  if (schedule === "eves") return `${day.slice(0, 4)}-12-31`;
+  return day;
+}

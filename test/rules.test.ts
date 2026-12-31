@@ -77,3 +77,21 @@ describe("helyi idő és nyitvatartás", () => {
     expect(defaultSlot(new Date("2026-12-02T21:30:00Z"), h)).toBe("zaras");
   });
 });
+
+import { cleanFields, fieldText } from "../src/incident-types";
+describe("jelentés fajtánkénti mezői", () => {
+  it("baleset: kötelező mezők, típusok", () => {
+    const r = cleanFields("incidens", "baleset", { injured: "dolgozo", injury: "  vágás az ujjon ", ambulance: "on", ismeretlen: "x" });
+    expect(r.missing).toEqual([]);
+    expect(r.fields).toEqual({ injured: "dolgozo", injury: "vágás az ujjon", ambulance: true });
+    expect(cleanFields("incidens", "baleset", { injured: "macska" }).missing).toEqual(["Ki sérült?", "A sérülés leírása"]);
+  });
+  it("vásárlói panasz: elérhetőség csak visszajelzéskérésnél", () => {
+    expect(cleanFields("incidens", "vasarloi", { complaint: "hideg leves", contact: "06301234567" }).fields.contact).toBeUndefined();
+    expect(cleanFields("incidens", "vasarloi", { complaint: "hideg", feedback_requested: true, contact: "x@y.hu" }).fields.contact).toBe("x@y.hu");
+    expect(fieldText("incidens", "vasarloi", { complaint: "hideg", complaint_book: true })).toEqual([
+      { label: "Mit kifogásolt", value: "hideg" },
+      { label: "Bekerült a vásárlók könyvébe", value: "igen" },
+    ]);
+  });
+});

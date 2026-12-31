@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv, ShiftRow } from "../types";
+import { canRecord as canRecordCash, canSeeAll as canSeeAllCash } from "./cash";
 import { LEADER_LABELS, PERM_LABELS, WORK_ROLE_LABELS, isAdmin, isLeader, parseJsonArray, WORK_ROLES } from "../types";
 import { hashPassword, passwordProblem, verifyPassword } from "../auth/password";
 import { readJson } from "../context";
@@ -24,13 +25,26 @@ me.get("/me", async (c) => {
       username: a.user.username,
       mustChangePassword: a.user.auth_method === "password" && !!a.user.must_change_password,
     },
-    unit: { id: a.unit.id, name: a.unit.name },
+    unit: { id: a.unit.id, name: a.unit.name, logo: a.unit.logo ?? null },
+    // Egységváltó: a tagságok egységei (szuperadmin: mind).
+    units: (
+      await c.env.DB.prepare(
+        a.isSuperadmin
+          ? "SELECT id, name, logo FROM units ORDER BY name"
+          : "SELECT u.id, u.name, u.logo FROM units u JOIN memberships m ON m.unit_id = u.id WHERE m.user_id = ? ORDER BY u.name",
+      )
+        .bind(...(a.isSuperadmin ? [] : [a.user.id]))
+        .all<{ id: string; name: string; logo: string | null }>()
+    ).results,
     leaderRole: a.isSuperadmin ? "superadmin" : a.leaderRole,
     leaderLabel: a.isSuperadmin ? LEADER_LABELS.superadmin : a.leaderRole ? LEADER_LABELS[a.leaderRole] : null,
     workRoles: a.workRoles.map((r) => ({ id: r, label: WORK_ROLE_LABELS[r] })),
     perms: a.perms.map((p) => ({ id: p, label: PERM_LABELS[p] })),
     isAdmin: isAdmin(a),
     isLeader: isLeader(a),
+    cash: { record: canRecordCash(a), seeAll: canSeeAllCash(a) },
+    // Dokumentumtár: céges iratokat a vezetők, dolgozói iratokat az ügyvezető és a könyvelő kezel.
+    docs: { company: isLeader(a), employee: a.isSuperadmin || a.leaderRole === "konyvelo" },
     shift: shift
       ? {
           id: shift.id,

@@ -5,6 +5,8 @@ export interface Env {
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ENTRA_CLIENT_SECRET: string;
+  /** Fényképek és okmányok (R2). Ha nincs beállítva, a feltöltés hibát ad, a többi működik. */
+  FILES?: R2Bucket;
 }
 
 // --- Szerepek a specifikáció 2.1 pontja szerint ---
@@ -22,6 +24,7 @@ export const PERMS = [
   "riasztas",
   "tovabbitott",
   "kassza",
+  "kassza_megtekintes",
   "rendezveny",
 ] as const;
 export type Perm = (typeof PERMS)[number];
@@ -32,6 +35,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   riasztas: "Eltérés-riasztás címzettje",
   tovabbitott: "Továbbított értesítés címzettje",
   kassza: "Kasszazárás",
+  kassza_megtekintes: "Kasszazárások megtekintése",
   rendezveny: "Rendezvényfelelős",
 };
 
@@ -80,6 +84,7 @@ export interface UnitRow {
   felir: string | null;
   timezone: string;
   opening_hours: string; // JSON
+  logo?: string | null;
 }
 
 export interface EquipmentRow {
