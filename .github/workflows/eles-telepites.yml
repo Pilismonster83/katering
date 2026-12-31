@@ -66,6 +66,20 @@ jobs:
           fi
 
       - run: npm run db:migrate:remote 2>&1 | tee -a ci.log
+      - name: workers.dev aldomain – regisztrálás, ha a fiókban még nincs
+        run: |
+          exec > >(tee -a ci.log) 2>&1
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+          van=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")
+          if jq -e '.success and ((.result.subdomain // "") != "")' >/dev/null <<<"$van"; then
+            echo "workers.dev aldomain megvan."
+          elif jq -e '.success or any(.errors[]?; .code == 10007)' >/dev/null <<<"$van"; then
+            curl -sS -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data '{"subdomain":"mtb-group"}' "$api" \
+              | jq -e 'if .success then "Regisztrálva: " + .result.subdomain else (.errors | tostring | halt_error(1)) end'
+          else
+            jq -c '.errors' <<<"$van"
+            exit 1
+          fi
       - run: npm run deploy 2>&1 | tee deploy.log | tee -a ci.log
       - name: Első admin
         if: ${{ inputs.elso_admin || contains(github.event.head_commit.message, '[elso-admin]') }}
