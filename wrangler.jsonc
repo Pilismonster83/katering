@@ -11,8 +11,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/auth/*", "/naptar/*"]
   },
-  // Első indulás workers.dev címen. Ha a saját cím eldőlt és az mtb.group zóna ebben a Cloudflare-fiókban van:
-  // "routes": [{ "pattern": "<cím>", "custom_domain": true }] ide, és az APP_URL is erre a címre álljon.
+  // A katering.mtb.group cím a cim-atjaro Pages-projekten át ér ide (a zóna nem ebben a fiókban van).
   "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [
@@ -28,7 +27,9 @@
   "triggers": { "crons": ["* * * * *"] },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "katering-fajlok" }],
   "vars": {
-    "APP_URL": "https://www.katering.mtb.group",
+    // Végleges cím; amíg nincs bekötve, a Katering a workers.dev címen érhető el.
+    "APP_URL": "https://katering.mtb.group",
+    "APP_URLS_EXTRA": "https://katering.mtb-group.workers.dev",
     // MTB-s Entra tenant (ugyanaz, mint az MTB One-nál)
     "ENTRA_TENANT_ID": "9fab2fd7-b2b2-4559-b7bc-4e0c1469e188",
     // A Katering saját alkalmazásregisztrációjának azonosítója (nem titok)

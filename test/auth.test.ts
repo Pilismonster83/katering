@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, passwordProblem, verifyPassword } from "../src/auth/password";
-import { validateIdTokenClaims } from "../src/auth/entra";
+import { redirectUri, validateIdTokenClaims } from "../src/auth/entra";
 import { safeReturnTo } from "../src/routes/auth";
 import type { Env } from "../src/types";
 
@@ -28,6 +28,17 @@ describe("visszairányítás", () => {
     expect(safeReturnTo("//gonosz.example")).toBe("/");
     expect(safeReturnTo("/\\gonosz.example")).toBe("/");
     expect(safeReturnTo(undefined)).toBe("/");
+  });
+});
+
+describe("Entra visszatérési cím", () => {
+  const env = { APP_URL: "https://a.example/", APP_URLS_EXTRA: "https://b.example, https://c.example/" } as Env;
+  it("a felsorolt címeknél a belépés címe, másnál az APP_URL", () => {
+    expect(redirectUri(env, "https://a.example")).toBe("https://a.example/auth/callback");
+    expect(redirectUri(env, "https://b.example")).toBe("https://b.example/auth/callback");
+    expect(redirectUri(env, "https://c.example")).toBe("https://c.example/auth/callback");
+    expect(redirectUri(env, "https://gonosz.example")).toBe("https://a.example/auth/callback");
+    expect(redirectUri({ APP_URL: "https://a.example" } as Env, "")).toBe("https://a.example/auth/callback");
   });
 });
 

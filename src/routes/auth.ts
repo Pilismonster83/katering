@@ -26,7 +26,7 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.get("/login/m365", async (c) => {
   if (!c.env.ENTRA_CLIENT_ID) return c.text("A Microsoft-belépés még nincs beállítva (ENTRA_CLIENT_ID).", 503);
   const returnTo = safeReturnTo(c.req.query("returnTo"));
-  const { url, flow } = await startFlow(c.env, returnTo);
+  const { url, flow } = await startFlow(c.env, new URL(c.req.url).origin, returnTo);
   const secure = c.env.APP_URL.startsWith("https://");
   setCookie(c, secure ? FLOW_COOKIE_SECURE : FLOW_COOKIE_DEV, JSON.stringify(flow), {
     path: "/",
@@ -61,7 +61,7 @@ authRoutes.get("/callback", async (c) => {
 
   let identity;
   try {
-    identity = await finishFlow(c.env, code, flow);
+    identity = await finishFlow(c.env, new URL(c.req.url).origin, code, flow);
   } catch (e) {
     console.error("Entra belépési hiba", e);
     return fail("A Microsoft-belépés nem sikerült.");
