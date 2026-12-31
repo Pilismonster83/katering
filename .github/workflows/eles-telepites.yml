@@ -1,7 +1,7 @@
-# ÉLES telepítés (katering, www.katering.mtb.group) az MTB cégcsoport Cloudflare-fiókjába.
+# ÉLES telepítés (katering; induláskor workers.dev címen, később saját domainen) az MTB cégcsoport Cloudflare-fiókjába.
 # Indul: push az „eles” ágra, vagy kézzel (Actions → Éles telepítés → Run workflow).
 # Első admin: kézi indításnál az „elso_admin” kapcsoló, push esetén „[elso-admin]” a commit üzenetben.
-# Repo-titkok: MTB_CLOUDFLARE_API_TOKEN (Workers Scripts, D1, Workers R2 Storage: Edit; az mtb.group zónán Workers Routes: Edit),
+# Repo-titkok: MTB_CLOUDFLARE_API_TOKEN (Workers Scripts, D1, Workers R2 Storage: Edit; saját domainhez az mtb.group zónán Workers Routes: Edit),
 # MTB_CLOUDFLARE_ACCOUNT_ID. A tesztpéldány titkaihoz és fiókjához nem nyúl.
 name: Éles telepítés
 
@@ -66,15 +66,20 @@ jobs:
           fi
 
       - run: npm run db:migrate:remote 2>&1 | tee -a ci.log
-      - run: npm run deploy 2>&1 | tee -a ci.log
+      - run: npm run deploy 2>&1 | tee deploy.log | tee -a ci.log
       - name: Első admin
         if: ${{ inputs.elso_admin || contains(github.event.head_commit.message, '[elso-admin]') }}
         run: node scripts/elso-admin.mjs 2>&1 | tee -a ci.log
       - name: Elérhetőség
         run: |
           exec > >(tee -a ci.log) 2>&1
-          url=https://www.katering.mtb.group
-          # Új domainnél a tanúsítvány kiállítása percekig tarthat.
+          # Saját domain a wrangler.jsonc-ből, ha be van állítva; különben a workers.dev cím a telepítés naplójából.
+          url=$(grep -oE 'https://katering\.[a-z0-9-]+\.workers\.dev' deploy.log | head -1 || true)
+          [ -n "$url" ] || url=$(grep -oE '[a-z0-9.-]+\.mtb\.group \(custom domain\)' deploy.log | head -1 | sed 's/ .*//; s#^#https://#')
+          [ -n "$url" ]
+          echo "### Katering címe: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Katering címe::$url"
+          # Új címnél a tanúsítvány kiállítása percekig tarthat.
           for i in $(seq 1 40); do
             a=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$url/" || true)
             b=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$url/api/me" || true)

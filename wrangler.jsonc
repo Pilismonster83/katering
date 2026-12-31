@@ -11,9 +11,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/auth/*", "/naptar/*"]
   },
-  "routes": [
-    { "pattern": "www.katering.mtb.group", "custom_domain": true }
-  ],
+  // Első indulás workers.dev címen. Ha a saját cím eldőlt és az mtb.group zóna ebben a Cloudflare-fiókban van:
+  // "routes": [{ "pattern": "<cím>", "custom_domain": true }] ide, és az APP_URL is erre a címre álljon.
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
